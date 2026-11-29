@@ -20,7 +20,7 @@ export const j01: Journey = {
 	coreOrder: 3,
 	purpose: 'Confirm you can prepare a document and send it to someone else to sign.',
 	scope: 'Document creation, signer selection and search, signature positioning, and publishing a signing request.',
-	exclusions: 'Signing as the recipient (J-02); buying credits (J-03, J-04) and sponsoring signers (J-07), which this journey depends on but does not cover; and the deeper signer-discovery policy and privacy qualification (J-19, feature F-22).',
+	exclusions: 'Signing as the recipient (J-02); buying credits (J-03, J-04) and sponsoring signers (J-07), which this journey depends on but does not cover; and the deeper signer-discovery policy and privacy qualification (J-17, feature F-22).',
 	prerequisites: [
 		'A GoPaperless account that is allowed to request signatures',
 		'A second test account to act as the signer',
@@ -40,7 +40,7 @@ export const j01: Journey = {
 			summary: 'Add the document, a signer and a signature position.',
 			steps: [
 				{ id: 'J01-01', title: 'Upload your PDF', featureId: 'F-07', instruction: 'Choose **Request Signature** in the left navigation and upload the sample PDF.', expected: 'The document is added and shows its name.' },
-				{ id: 'J01-02', title: 'Find and add a signer', featureId: 'F-22', instruction: 'Choose **Add signer** and start typing in the account-or-email field — a name, account or email. Review the suggestions, then pick your second test account. To invite someone who has no account, type their full email address instead.', expected: 'The person you chose is added to the request as a signer; a full email you type that has no account is added as an external signer.', extras: [ { kind: 'checkpoint', text: 'Only people you are allowed to find appear as suggestions. The deeper discovery, privacy and policy behaviour is qualified in J-19 (feature F-22).' } ] },
+				{ id: 'J01-02', title: 'Find and add a signer', featureId: 'F-22', instruction: 'Choose **Add signer** and start typing in the account-or-email field — a name, account or email. Review the suggestions, then pick your second test account. To invite someone who has no account, type their full email address instead.', expected: 'The person you chose is added to the request as a signer; a full email you type that has no account is added as an external signer.', extras: [ { kind: 'checkpoint', text: 'Only people you are allowed to find appear as suggestions. The deeper discovery, privacy and policy behaviour is qualified in J-17 (feature F-22).' } ] },
 				{ id: 'J01-03', title: 'Set the signature position', featureId: 'F-13', instruction: 'Open **Setup signature positions**, place a signature field for the signer on the last page, and save your changes.', expected: 'The positions are saved, and the field is in the same place when you reopen the editor.' },
 			],
 		},

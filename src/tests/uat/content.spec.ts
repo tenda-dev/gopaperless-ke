@@ -11,10 +11,10 @@ import { canDownload, canStart, canViewSteps } from '../../uat/lib/gating'
 
 const unique = (values: string[]) => new Set(values).size === values.length
 const allSteps = journeys.flatMap((journey) => flattenSteps(journey).map(({ step }) => ({ journey, step })))
-const CANONICAL_IDS = Array.from({ length: 20 }, (_, i) => `J-${String(i + 1).padStart(2, '0')}`)
+const CANONICAL_IDS = Array.from({ length: 22 }, (_, i) => `J-${String(i + 1).padStart(2, '0')}`)
 
 describe('UAT content integrity', () => {
-	it('is the canonical J-01…J-20 catalogue, in order', () => {
+	it('is the canonical J-01…J-22 catalogue, in order', () => {
 		expect(journeys.map((j) => j.id)).toEqual(CANONICAL_IDS)
 	})
 
@@ -35,21 +35,21 @@ describe('UAT content integrity', () => {
 		}
 	})
 
-	it('reconciles the feature registry to the canonical set (F-15 removed, F-22 added)', () => {
-		const expected = Array.from({ length: 22 }, (_, i) => `F-${String(i + 1).padStart(2, '0')}`).filter((id) => id !== 'F-15')
+	it('reconciles the feature registry to the canonical set (F-15 and F-21 removed, F-22 added)', () => {
+		const expected = Array.from({ length: 22 }, (_, i) => `F-${String(i + 1).padStart(2, '0')}`).filter((id) => id !== 'F-15' && id !== 'F-21')
 		expect(features.map((f) => f.id)).toEqual(expected)
 	})
 
-	it('registers F-22 (signer discovery) owned by Bruno / Core UX & Billing, qualified by J-19', () => {
+	it('registers F-22 (signer discovery) owned by Bruno / Core UX & Billing, qualified by J-17', () => {
 		const f22 = featureById('F-22')!
 		expect(f22.ownerId).toBe('bruno')
 		expect(f22.teamId).toBe('core-ux-billing')
 		expect(f22.category).toBe('Signing')
-		const j19 = journeys.find((j) => j.id === 'J-19')!
-		expect(j19.featureIds).toEqual(['F-22'])
-		expect(j19.status).toBe('ready')
-		// F-22 is cross-referenced by the add-signer journeys and qualified by J-19.
-		expect(journeysForFeature('F-22').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-07', 'J-13', 'J-19']))
+		const j17 = journeys.find((j) => j.id === 'J-17')!
+		expect(j17.featureIds).toEqual(['F-22'])
+		expect(j17.status).toBe('ready')
+		// F-22 is cross-referenced by the add-signer journeys and qualified by J-17.
+		expect(journeysForFeature('F-22').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-07', 'J-13', 'J-17']))
 	})
 
 	it('assigns Document validation (F-12) to Nelson / SSO & Signing Integrations, qualified within J-02', () => {
@@ -59,14 +59,14 @@ describe('UAT content integrity', () => {
 		expect(journeysForFeature('F-12').map((j) => j.id)).toContain('J-02')
 	})
 
-	it('promotes Documents list (J-20) to Ready, qualifying F-16', () => {
-		const j20 = journeys.find((j) => j.id === 'J-20')!
-		expect(j20.status).toBe('ready')
-		expect(j20.category).toBe('Documents')
-		expect(j20.featureIds).toEqual(['F-16'])
+	it('promotes Documents list (J-18) to Ready, qualifying F-16', () => {
+		const j18 = journeys.find((j) => j.id === 'J-18')!
+		expect(j18.status).toBe('ready')
+		expect(j18.category).toBe('Documents')
+		expect(j18.featureIds).toEqual(['F-16'])
 		expect(featureById('F-16')!.ownerId).toBe('bruno')
 		expect(featureById('F-16')!.teamId).toBe('core-ux-billing')
-		expect(journeysForFeature('F-16').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-02', 'J-20']))
+		expect(journeysForFeature('F-16').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-02', 'J-18']))
 	})
 
 	it('resolves every feature, owner and category reference', () => {
@@ -92,9 +92,9 @@ describe('UAT content integrity', () => {
 
 	it('has the agreed Ready, Draft and Planned sets', () => {
 		const withStatus = (status: string) => journeys.filter((j) => j.status === status).map((j) => j.id)
-		expect(withStatus('ready')).toEqual(['J-01', 'J-02', 'J-03', 'J-04', 'J-05', 'J-06', 'J-07', 'J-08', 'J-09', 'J-10', 'J-11', 'J-12', 'J-13', 'J-16', 'J-19', 'J-20'])
+		expect(withStatus('ready')).toEqual(['J-01', 'J-02', 'J-03', 'J-04', 'J-05', 'J-06', 'J-07', 'J-08', 'J-09', 'J-10', 'J-11', 'J-12', 'J-13', 'J-14', 'J-17', 'J-18', 'J-19', 'J-20', 'J-21', 'J-22'])
 		expect(withStatus('draft')).toEqual([])
-		expect(withStatus('planned')).toEqual(['J-14', 'J-15', 'J-17', 'J-18'])
+		expect(withStatus('planned')).toEqual(['J-15', 'J-16'])
 	})
 
 	it('keeps Planned journeys non-executable and gives each a reason', () => {
@@ -109,14 +109,11 @@ describe('UAT content integrity', () => {
 	})
 
 	it('keeps future and unresolved journeys explicit and non-executable', () => {
-		for (const id of ['J-17', 'J-18']) {
+		for (const id of ['J-15', 'J-16']) {
 			const journey = journeys.find((j) => j.id === id)!
 			expect(journey.scenarios).toEqual([])
 			expect(journey.readinessNote).toMatch(/Future/)
 		}
-		const j15 = journeys.find((j) => j.id === 'J-15')!
-		expect(j15.scenarios).toEqual([])
-		expect(`${j15.scope} ${j15.readinessNote}`).toMatch(/[Uu]nresolved/)
 	})
 
 	it('recommends exactly one journey', () => {

@@ -84,9 +84,15 @@ describe('Features — team assignment', () => {
 
 describe('Team ↔ journey relationships', () => {
 	it('lets a journey span multiple teams through its features', () => {
-		// J-08 covers auth/cert (SSO) and the certificate payment (Core).
-		const spanning = teamsForJourney(journeyById('J-08')!).map((t) => t.id).sort()
+		// J-10 covers onboarding-recovery navigation (Core) and auth/signing (SSO).
+		const spanning = teamsForJourney(journeyById('J-10')!).map((t) => t.id).sort()
 		expect(spanning).toEqual(['core-ux-billing', 'sso-signing'])
+	})
+
+	it('attributes the WhatsApp/Tuandikiane journeys (J-19..J-22) to Nelson / SSO & Signing Integrations only', () => {
+		for (const id of ['J-19', 'J-20', 'J-21', 'J-22']) {
+			expect(teamsForJourney(journeyById(id)!).map((t) => t.id), id).toEqual(['sso-signing'])
+		}
 	})
 
 	it('is the exact inverse: journeysForTeam ⇔ teamsForJourney', () => {

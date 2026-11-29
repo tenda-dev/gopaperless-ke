@@ -5,21 +5,20 @@
 
 import type { Journey } from '../../types'
 
-// Canonical J-15 — UNRESOLVED. Represented as planned with no content. Do not
-// fabricate scenarios.
+// Canonical J-15 — FUTURE, not implemented. No executable content, no download.
 export const j15: Journey = {
 	id: 'J-15',
-	slug: 'mimi-originated-signing-request',
-	name: 'MIMI-originated signing request',
-	category: 'Signing',
+	slug: 'account-management-account-linkage',
+	name: 'Account Management / Account Linkage',
+	category: 'Accounts & Access',
 	status: 'planned',
-	difficulty: 'medium',
+	difficulty: 'advanced',
 	duration: 'Not yet estimated',
-	purpose: 'Placeholder for a possible signing request that originates from MIMI.',
-	scope: 'Unresolved. The audit found no distinct request-origination workflow separate from MIMI authentication.',
+	purpose: 'Placeholder for associating and switching between a user’s accounts.',
+	scope: 'Design only. Canonical Nextcloud UID is authoritative; associations are symmetric with one canonical row; the target account must independently authenticate; explicit consent is required; one transaction model supports association and switching; device trust belongs to SecurySign/MIMI. None of this is implemented.',
 	prerequisites: [],
 	preparation: [],
 	scenarios: [],
-	featureIds: ['F-21'],
-	readinessNote: 'Unresolved — scope not established. Not an implemented journey. Owner (Nelson) to define whether this is a distinct origination channel or just MIMI authentication (J-11) before any content is written.',
+	featureIds: ['F-18'],
+	readinessNote: 'Future — not implemented. Design only; do not present as implemented functionality. No executable scenarios or downloads. Owner: Bruno.',
 }

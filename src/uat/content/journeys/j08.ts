@@ -7,7 +7,9 @@
 import type { Journey } from '../../types'
 
 // Core journey: Register and obtain a Personal Digital Certificate.
-// Covers registration, onboarding, certificate payment, issuance, and return to GoPaperless.
+// The certificate — including its one-time fee — is obtained entirely in Tendaworld
+// onboarding (Nelson / SSO & Signing Integrations); GoPaperless only checks readiness.
+// GoPaperless credits (F-04) are for signing documents, not certificate access.
 export const j08: Journey = {
 	id: 'J-08',
 	slug: 'register-and-obtain-a-personal-digital-certificate',
@@ -19,7 +21,7 @@ export const j08: Journey = {
 	difficulty: 'medium',
 	duration: '~8 min',
 	purpose: 'Follow a new customer from the GoPaperless registration entry point through onboarding, certificate payment and issuance, back to a GoPaperless account that is ready to sign.',
-	scope: 'The observable onboarding flow and the transitions between its stages: registering from GoPaperless, completing onboarding on tendaworld.com (account creation, Terms of Service, personal details), paying for the certificate, creating the Personal Digital Certificate and a visible signature, and returning to GoPaperless ready to use. The signup bonus is noted.',
+	scope: 'The observable onboarding flow and the transitions between its stages: registering from GoPaperless, completing onboarding on tendaworld.com (account creation, Terms of Service, personal details), paying for the certificate, creating the Personal Digital Certificate and a visible signature, and returning to GoPaperless ready to use. The certificate fee is paid in Tendaworld onboarding, not from GoPaperless signing credits. The signup bonus is noted.',
 	exclusions: 'Logging in as an existing customer (J-11); resuming an interrupted signing after onboarding (J-10); wrong-account recovery (J-09); buying signing credits later (J-03, J-04).',
 	prerequisites: [
 		'A new user who does not yet have a GoPaperless account or certificate',
@@ -86,14 +88,14 @@ export const j08: Journey = {
 				{
 					id: 'J08-06',
 					title: 'Pay for the certificate',
-					featureId: 'F-04',
+					featureId: 'F-06',
 					instruction: 'Choose mobile money and start the certificate payment (reference: KES 300).',
 					expected: 'A payment prompt is sent to your phone, and the page waits for you to approve it.',
 				},
 				{
 					id: 'J08-07',
 					title: 'Approve the payment on your phone',
-					featureId: 'F-04',
+					featureId: 'F-06',
 					instruction: 'Approve the M-Pesa prompt on your phone using your PIN.',
 					expected: 'Payment is confirmed, and onboarding continues to certificate creation.',
 				},
@@ -134,7 +136,7 @@ export const j08: Journey = {
 				{
 					id: 'J08-11',
 					title: 'Cancel or fail the payment',
-					featureId: 'F-04',
+					featureId: 'F-06',
 					instruction: 'At the payment step, decline the phone prompt, ignore it, or allow it to fail.',
 					expected: 'No certificate is issued, and you are not returned to GoPaperless with an account ready to sign.',
 				},
@@ -154,5 +156,5 @@ export const j08: Journey = {
 			],
 		},
 	],
-	featureIds: ['F-11', 'F-06', 'F-04'],
+	featureIds: ['F-11', 'F-06'],
 }

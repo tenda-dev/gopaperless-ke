@@ -183,7 +183,7 @@ describe('Excel checklist', () => {
 			expect(() => buildChecklist(shipped)).toThrow(/not Ready/)
 		}
 		expect(() => buildXlsx({ sheetName: 'x', columns: [{ header: 'a', width: 5 }], rows: [], dropdown: { column: 0, options: ['a'] } })).toThrow(/empty/)
-		expect(() => buildChecklist(readyCopy('J-17'))).toThrow()
+		expect(() => buildChecklist(readyCopy('J-15'))).toThrow()
 	})
 
 	it('is deterministic and names the file from the journey', () => {
