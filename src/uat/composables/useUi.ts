@@ -10,8 +10,9 @@ import type { RouteLocationRaw } from 'vue-router'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { showError, showSuccess } from '@nextcloud/dialogs'
 import { t } from '@nextcloud/l10n'
+
+import { showError, showSuccess } from '../../services/toast'
 
 /** A filter held in the URL query, so Back returns to the same view. Defaults stay out of the URL. */
 export function useQuery(key: string, fallback: string): WritableComputedRef<string> {

@@ -76,6 +76,7 @@ describe('Features — team assignment', () => {
 		expect(teamForFeature('F-08')?.id).toBe('sso-signing') // signing integration, Nelson
 		expect(teamForFeature('F-11')?.id).toBe('sso-signing') // authentication
 		expect(teamForFeature('F-12')?.id).toBe('sso-signing') // document validation, Nelson
+		expect(teamForFeature('F-16')?.id).toBe('core-ux-billing') // documents list, Bruno
 		expect(teamForFeature('F-04')?.id).toBe('core-ux-billing') // credits
 		expect(teamForFeature(featureById('F-01')!.id)?.id).toBe('core-ux-billing')
 	})

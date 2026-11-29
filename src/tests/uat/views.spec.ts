@@ -8,7 +8,7 @@ import type { Journey } from '../../uat/types'
 import { flushPromises, mount } from '@vue/test-utils'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import UatActiveJourney from '../../uat/views/UatActiveJourney.vue'
@@ -16,6 +16,13 @@ import UatActiveJourney from '../../uat/views/UatActiveJourney.vue'
 import { useJourneyRun } from '../../uat/composables/useJourneyRun'
 import { flattenSteps, journeys } from '../../uat/content'
 import { routes } from '../../uat/router'
+import { notify } from '../../services/toast'
+import { fireConfetti } from '../../uat/composables/useConfetti'
+
+// The completion celebration is cosmetic; mock it so the finish paths stay
+// deterministic (no real js-confetti canvas / toast rendering under jsdom).
+vi.mock('../../uat/composables/useConfetti', () => ({ fireConfetti: vi.fn(() => Promise.resolve()) }))
+vi.mock('../../services/toast', () => ({ notify: vi.fn(), showError: vi.fn(), showSuccess: vi.fn() }))
 
 // No shipped journey is Ready, so guided testing is exercised by raising one in memory for a test.
 const original = new Map(journeys.map((journey) => [journey.id, journey.status]))
@@ -99,6 +106,29 @@ describe('guided testing and reading', () => {
 		await flushPromises()
 		expect(wrapper.text()).toContain('You have reached the end of this journey')
 		expect(wrapper.text()).toContain('This is not a passing test. Nothing was saved or submitted.')
+		await button(wrapper, 'Start again')!.trigger('click')
+		await wrapper.find('input[type="radio"][value="step"]').setValue()
+		wrapper.unmount()
+	})
+
+	it('celebrates once on explicit completion, and not on open or navigation', async () => {
+		vi.mocked(fireConfetti).mockClear()
+		vi.mocked(notify).mockClear()
+		const journey = makeReady('J-05')
+		const total = flattenSteps(journey).length
+		const lastScenarioStart = total - journey.scenarios.at(-1)!.steps.length
+		useJourneyRun(journey).restart()
+		const { wrapper } = await open(`/journeys/J-05/run/${lastScenarioStart + 1}`)
+		await wrapper.find('input[type="radio"][value="scenario"]').setValue()
+		await flushPromises()
+		// Opening and reaching the final scenario must not celebrate.
+		expect(fireConfetti).not.toHaveBeenCalled()
+		expect(notify).not.toHaveBeenCalled()
+		await button(wrapper, 'Finish')!.trigger('click')
+		await flushPromises()
+		expect(fireConfetti).toHaveBeenCalledTimes(1)
+		expect(notify).toHaveBeenCalledTimes(1)
+		// Restore the module-level layout ref (shared across instances) for later tests.
 		await button(wrapper, 'Start again')!.trigger('click')
 		await wrapper.find('input[type="radio"][value="step"]').setValue()
 		wrapper.unmount()
