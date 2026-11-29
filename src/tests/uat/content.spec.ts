@@ -11,10 +11,10 @@ import { canDownload, canStart, canViewSteps } from '../../uat/lib/gating'
 
 const unique = (values: string[]) => new Set(values).size === values.length
 const allSteps = journeys.flatMap((journey) => flattenSteps(journey).map(({ step }) => ({ journey, step })))
-const CANONICAL_IDS = Array.from({ length: 19 }, (_, i) => `J-${String(i + 1).padStart(2, '0')}`)
+const CANONICAL_IDS = Array.from({ length: 20 }, (_, i) => `J-${String(i + 1).padStart(2, '0')}`)
 
 describe('UAT content integrity', () => {
-	it('is the canonical J-01…J-19 catalogue, in order', () => {
+	it('is the canonical J-01…J-20 catalogue, in order', () => {
 		expect(journeys.map((j) => j.id)).toEqual(CANONICAL_IDS)
 	})
 
@@ -52,6 +52,21 @@ describe('UAT content integrity', () => {
 		expect(journeysForFeature('F-22').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-07', 'J-13', 'J-19']))
 	})
 
+	it('assigns Document validation (F-12) to Nelson / SSO & Signing Integrations, qualified within J-02', () => {
+		const f12 = featureById('F-12')!
+		expect(f12.ownerId).toBe('nelson')
+		expect(f12.teamId).toBe('sso-signing')
+		expect(journeysForFeature('F-12').map((j) => j.id)).toContain('J-02')
+	})
+
+	it('promotes Documents list (J-20) to Ready, qualifying F-16', () => {
+		const j20 = journeys.find((j) => j.id === 'J-20')!
+		expect(j20.status).toBe('ready')
+		expect(j20.category).toBe('Documents')
+		expect(j20.featureIds).toEqual(['F-16'])
+		expect(journeysForFeature('F-16').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-02', 'J-20']))
+	})
+
 	it('resolves every feature, owner and category reference', () => {
 		for (const feature of features) {
 			expect(ownerForFeature(feature.id), feature.id).toBeDefined()
@@ -75,7 +90,7 @@ describe('UAT content integrity', () => {
 
 	it('has the agreed Ready, Draft and Planned sets', () => {
 		const withStatus = (status: string) => journeys.filter((j) => j.status === status).map((j) => j.id)
-		expect(withStatus('ready')).toEqual(['J-01', 'J-02', 'J-03', 'J-04', 'J-05', 'J-06', 'J-07', 'J-08', 'J-09', 'J-10', 'J-11', 'J-12', 'J-13', 'J-16', 'J-19'])
+		expect(withStatus('ready')).toEqual(['J-01', 'J-02', 'J-03', 'J-04', 'J-05', 'J-06', 'J-07', 'J-08', 'J-09', 'J-10', 'J-11', 'J-12', 'J-13', 'J-16', 'J-19', 'J-20'])
 		expect(withStatus('draft')).toEqual([])
 		expect(withStatus('planned')).toEqual(['J-14', 'J-15', 'J-17', 'J-18'])
 	})

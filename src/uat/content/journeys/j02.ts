@@ -8,7 +8,8 @@ import type { Journey } from '../../types'
 
 // Core journey: Receive and sign a document.
 // Covers opening a signing invitation, preserving the signing context through
-// authentication, completing signing, and confirming the result.
+// authentication, completing signing, confirming the signing outcome, and
+// validating the signed document both immediately after signing and independently.
 export const j02: Journey = {
 	id: 'J-02',
 	slug: 'receive-and-sign-a-document',
@@ -18,13 +19,13 @@ export const j02: Journey = {
 	tier: 'core',
 	coreOrder: 4,
 	difficulty: 'easy',
-	duration: '~6 min',
+	duration: '~8 min',
 	purpose:
-		'Confirm that you can open a document sent to you, complete any required authentication, sign it, and verify that your signature was applied.',
+		'Confirm that you can open a document sent to you, complete any required authentication, sign it, confirm your signature was recorded, and review the document’s validation result.',
 	scope:
-		'Opening a signing invitation; returning to the intended signing document after authentication when required; confirming the document and signer context; completing certificate-related steps when needed; signing; and confirming the signing outcome.',
+		'Opening a signing invitation; returning to the intended signing document after authentication when required; confirming the document and signer context; completing certificate-related steps when needed; signing; confirming signing progress and signer details; and validating the signed document immediately after signing and independently through Documents.',
 	exclusions:
-		'Requesting signatures (J-01); purchasing credits (J-03); wrong-account recovery (J-09); onboarding recovery (J-10); and independently validating a signed PDF, which is covered separately from the signing experience.',
+		'Requesting signatures (J-01); purchasing credits (J-03); wrong-account recovery (J-09); and onboarding recovery (J-10).',
 	prerequisites: [
 		'A GoPaperless account you can log into',
 		'A signing request sent to you that you have not yet signed',
@@ -35,17 +36,19 @@ export const j02: Journey = {
 		'Have access to the email inbox that received the GoPaperless signing invitation.',
 		'Have your signing method ready, such as drawing, typing, or uploading your signature if the workflow requests it.',
 		'If you need to test authentication, begin logged out of GoPaperless before opening the invitation.',
+		'Have access to a completely signed test document for the independent validation scenario. This can be the document completed earlier if you were its only signer.',
 	],
 	testData: [
 		'The name of the test document you were asked to sign',
 		'The email address associated with the intended signer account',
+		'A completely signed test document for independent validation, if the document signed earlier is not yet fully signed',
 	],
 	scenarios: [
 		{
 			id: 'from-email',
 			name: 'Scenario 1 — Open your signing invitation',
 			summary:
-				'Open the signing invitation from your email and confirm that the link takes you to the intended document, including after logging in if authentication is required.',
+				'Open the signing invitation and confirm that GoPaperless takes you to the intended document, including after authentication if required.',
 			steps: [
 				{
 					id: 'J02-09',
@@ -77,9 +80,9 @@ export const j02: Journey = {
 					title: 'Confirm you landed on the intended document',
 					featureId: 'F-08',
 					instruction:
-						'After opening the invitation link and completing authentication if required, review the document that GoPaperless opened for you.',
+						'After opening the invitation and completing authentication if required, review the document GoPaperless opened for you.',
 					expected:
-						'You are taken directly to the document you were invited to sign. The document and signer context match the invitation.',
+						'You are taken directly to the document you were invited to sign, and the document and signer context match the invitation.',
 				},
 				{
 					id: 'J02-02',
@@ -88,7 +91,7 @@ export const j02: Journey = {
 					instruction:
 						'Review the document and confirm it is the one you expected to receive.',
 					expected:
-						'The document opens successfully and you can review its contents before signing.',
+						'The document opens successfully, and you can review its contents before signing.',
 				},
 			],
 		},
@@ -96,7 +99,7 @@ export const j02: Journey = {
 			id: 'sign',
 			name: 'Scenario 2 — Sign your document',
 			summary:
-				'Complete any certificate-related step required and sign the document.',
+				'Complete any certificate-related steps required and sign the document.',
 			steps: [
 				{
 					id: 'J02-03',
@@ -136,7 +139,7 @@ export const j02: Journey = {
 			id: 'verify',
 			name: 'Scenario 3 — Confirm your signature was applied',
 			summary:
-				'Check the document’s signing status and confirm that your signature is recorded.',
+				'Check the document’s signing progress and confirm that your signature is recorded.',
 			steps: [
 				{
 					id: 'J02-05',
@@ -152,9 +155,9 @@ export const j02: Journey = {
 					title: 'Confirm your signature is recorded',
 					featureId: 'F-12',
 					instruction:
-						'Open the document’s validation or signature details, where available, and check the signer information.',
+						'Open the signed document’s details and review the signer information.',
 					expected:
-						'Your signature is recorded against the document, and your name appears among the expected signers.',
+						'Your signature is recorded against the document, and your signer information is displayed.',
 					extras: [
 						{
 							kind: 'checkpoint',
@@ -166,44 +169,68 @@ export const j02: Journey = {
 			],
 		},
 		{
-			id: 'validate',
-			name: 'Scenario 4 — Independently validate a signed document',
+			id: 'validate-after-signing',
+			name: 'Scenario 4 — Validate right after signing',
 			summary:
-				'Use GoPaperless Validate to inspect the signature validation result of a signed PDF.',
+				'Confirm that GoPaperless takes you to the validation page after signing and review the result.',
 			steps: [
 				{
 					id: 'J02-07',
-					title: 'Open Validate',
+					title: 'Confirm you are taken to validation after signing',
 					featureId: 'F-12',
 					instruction:
-						'Choose **Validate** in the left navigation.',
+						'After completing signing, allow GoPaperless to finish and do not navigate away.',
 					expected:
-						'The Validate signature page opens.',
+						'GoPaperless takes you to the validation page for the document you just signed, and your signing action is reflected on the page.',
 				},
 				{
 					id: 'J02-08',
-					title: 'Check the signed document',
+					title: 'Review the validation result',
 					featureId: 'F-12',
 					instruction:
-						'Upload the signed PDF, or validate it using its ID or UUID if that option is available.',
+						'On the validation page, review the document information and the list of signers.',
 					expected:
-						'A validation result is displayed for the document.',
+						'The page displays the document information and signer details, including your signature information.',
 					extras: [
 						{
 							kind: 'checkpoint',
 							text:
-								'Use the completed signed document for validation, not the unsigned original.',
+								'Review the signed document, not the unsigned original.',
+						},
+					],
+				},
+			],
+		},
+		{
+			id: 'validate-from-documents',
+			name: 'Scenario 5 — Validate a completed document from Documents',
+			summary:
+				'Reach validation independently through Documents and review the result for a completely signed document.',
+			steps: [
+				{
+					id: 'J02-11',
+					title: 'Open Validate from Documents',
+					featureId: 'F-12',
+					instruction:
+						'Open the GoPaperless sidebar and go to **Documents**. Select a completely signed document, open its signature request tab, and choose **Validate**.',
+					expected:
+						'GoPaperless opens the validation page for the selected document.',
+					extras: [
+						{
+							kind: 'checkpoint',
+							text:
+								'Use a completely signed document. The Validate action is intended for signed documents.',
 						},
 					],
 				},
 				{
-					id: 'J02-11',
+					id: 'J02-12',
 					title: 'Review the validation result',
 					featureId: 'F-12',
 					instruction:
-						'Check the overall validation result and expand the details for each signer.',
+						'Review the document information and signer details shown on the validation page.',
 					expected:
-						'The document is reported as valid, and the signer details match the people expected to have signed it.',
+						'The validation page displays the document’s signing information and the signer details for the completed document.',
 				},
 			],
 		},
