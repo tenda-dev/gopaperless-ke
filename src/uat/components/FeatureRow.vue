@@ -15,8 +15,8 @@
 			<div :inert="!open">
 				<dl>
 					<div><dt>{{ t('libresign', 'Team') }}</dt><dd>{{ teamNames }}<small>{{ owningTeams.length > 1 ? t('libresign', 'Shared across teams') : t('libresign', 'Primary owner') }}</small></dd></div>
-					<div><dt>{{ t('libresign', 'Owner') }}</dt><dd>{{ ownerView(feature.ownerId).team }}<small>{{ ownerView(feature.ownerId).contact }}</small></dd></div>
-					<div v-if="feature.status"><dt>{{ t('libresign', 'Build note') }}</dt><dd>{{ feature.status }}<small>{{ t('libresign', 'A note from the code audit. It does not mean the feature has been tested.') }}</small></dd></div>
+					<div><dt>{{ t('libresign', 'Feature owner') }}</dt><dd>{{ ownerView(feature.ownerId).team }}<small>{{ ownerView(feature.ownerId).contact }}</small></dd></div>
+					<div v-if="feature.status"><dt>{{ t('libresign', 'Build note') }}</dt><dd>{{ feature.status }}</dd></div>
 					<div>
 						<dt>{{ t('libresign', 'Tested by') }}</dt>
 						<dd v-if="tests.length">

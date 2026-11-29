@@ -14,7 +14,7 @@ export const j19: Journey = {
 	category: 'Accounts & Access',
 	status: 'ready',
 	difficulty: 'advanced',
-	duration: '~45–60 min (execution; setup may take longer)',
+	duration: '~20–25 min (execution; setup may take longer)',
 	purpose: 'Verify that requesters can find and add the correct signers when preparing signature requests, including previous signers, existing GoPaperless accounts, and people invited by email, while ensuring that only identities permitted by the discovery policy are exposed.',
 	scope: 'Qualifies signer discovery when adding people to a signature request: finding previous signers, discovering existing GoPaperless accounts according to configured policies, adding external email addresses, preventing invitations to emails associated with undiscoverable accounts, and confirming that search results are correctly identified, reconciled, de-duplicated, and ordered. Includes a separate, deferred technical qualification of failure handling and response safety.',
 	exclusions: 'The ordinary document and signature-request creation flow (J-01); sending documents through WhatsApp (J-14). This journey qualifies signer discovery and identity handling rather than repeating the full request-creation workflow.',

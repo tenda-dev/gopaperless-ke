@@ -3,57 +3,53 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- Team details: responsibilities, members, the features the team owns, and the
-     journeys that test those features. Reachable by the team's shareable URL. -->
+<!-- Team details: purpose, members, owned features and the journeys that test
+     them. The one place team members are listed. Reachable by the team URL. -->
 <template>
 	<Drawer :title="team.name" @close="emit('close')">
-		<div class="team-share">
-			<MetaChip>{{ n('libresign', '%n member', '%n members', team.members.length) }}</MetaChip>
-			<button type="button" class="button-vue uat-btn team-share__copy" @click="copyLink({ name: 'uatTeam', params: { teamSlug: team.slug } })">
-				<UiIcon :path="mdiLinkVariant" :size="18" />
-				{{ t('libresign', 'Copy team link') }}
-			</button>
-		</div>
+		<p class="lede">{{ team.description }}</p>
+
+		<section>
+			<span class="uat-label">{{ t('libresign', 'Members') }}</span>
+			<ul class="people">
+				<li v-for="member in team.members" :key="member">{{ member }}</li>
+			</ul>
+		</section>
 
 		<section>
 			<span class="uat-label">{{ t('libresign', 'Responsibilities') }}</span>
-			<p>{{ team.description }}</p>
 			<ul class="bullets">
 				<li v-for="item in team.responsibilities" :key="item">{{ item }}</li>
 			</ul>
 		</section>
 
 		<section>
-			<span class="uat-label">{{ t('libresign', 'Members') }}</span>
-			<p>{{ team.members.join(', ') }}</p>
-		</section>
-
-		<section>
-			<span class="uat-label">{{ n('libresign', '%n feature owned', '%n features owned', ownedFeatures.length) }}</span>
-			<div v-if="ownedFeatures.length" class="uat-card">
-				<router-link v-for="feature in ownedFeatures"
-					:key="feature.id"
-					class="uat-row"
-					:to="{ name: 'uatFeatures', query: { f: feature.id } }">
-					<span class="uat-row__title">{{ feature.name }}</span>
-					<MetaChip category>{{ feature.category }}</MetaChip>
-				</router-link>
-			</div>
+			<span class="uat-label">{{ n('libresign', '%n feature', '%n features', ownedFeatures.length) }}</span>
+			<ul v-if="ownedFeatures.length" class="links">
+				<li v-for="feature in ownedFeatures" :key="feature.id">
+					<router-link :to="{ name: 'uatFeatures', query: { f: feature.id } }">{{ feature.name }}</router-link>
+				</li>
+			</ul>
 			<p v-else class="uat-muted">{{ t('libresign', 'No features assigned yet.') }}</p>
 		</section>
 
 		<section>
-			<span class="uat-label">{{ n('libresign', '%n journey covers these features', '%n journeys cover these features', coveredJourneys.length) }}</span>
-			<div v-if="coveredJourneys.length" class="uat-card">
-				<router-link v-for="journey in coveredJourneys"
-					:key="journey.id"
-					class="uat-row"
-					:to="{ name: 'uatJourney', params: { journeyId: journey.slug } }">
-					<span class="uat-row__title">{{ journey.name }} <StatusBadge :status="journey.status" /></span>
-				</router-link>
-			</div>
+			<span class="uat-label">{{ n('libresign', '%n journey', '%n journeys', coveredJourneys.length) }}</span>
+			<ul v-if="coveredJourneys.length" class="links">
+				<li v-for="journey in coveredJourneys" :key="journey.id">
+					<router-link :to="{ name: 'uatJourney', params: { journeyId: journey.slug } }">{{ journey.name }}</router-link>
+					<StatusBadge :status="journey.status" />
+				</li>
+			</ul>
 			<p v-else class="uat-muted">{{ t('libresign', 'No journey covers these features yet.') }}</p>
 		</section>
+
+		<div class="foot">
+			<button type="button" class="button-vue uat-btn" @click="copyLink({ name: 'uatTeam', params: { teamSlug: team.slug } })">
+				<UiIcon :path="mdiLinkVariant" :size="18" />
+				{{ t('libresign', 'Copy team link') }}
+			</button>
+		</div>
 	</Drawer>
 </template>
 
@@ -67,7 +63,6 @@ import { n, t } from '@nextcloud/l10n'
 import { mdiLinkVariant } from '@mdi/js'
 
 import Drawer from './Drawer.vue'
-import MetaChip from './MetaChip.vue'
 import StatusBadge from './StatusBadge.vue'
 import UiIcon from './UiIcon.vue'
 
@@ -82,10 +77,32 @@ const ownedFeatures = computed(() => featuresForTeam(props.team.id))
 const coveredJourneys = computed(() => journeysForTeam(props.team.id))
 </script>
 
-<style scoped lang="scss">
-section { margin-top: 18px; }
-.team-share { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.team-share__copy { display: inline-flex; align-items: center; gap: 6px; }
-.bullets { margin: 8px 0 0; padding-inline-start: 18px; }
-.bullets li { margin: 3px 0; color: var(--slate); font-size: 13.5px; line-height: 1.5; }
+<style scoped>
+.lede { margin: 0 0 4px; color: var(--slate); font-size: 14px; line-height: 1.5; }
+
+section { margin-top: 22px; }
+
+.uat-label { display: block; margin-bottom: 8px; }
+
+.people { margin: 0; padding: 0; list-style: none; font-size: 15px; font-weight: 600; }
+
+.people li { padding: 2px 0; }
+
+.bullets { margin: 0; padding-inline-start: 18px; }
+
+.bullets li { margin: 4px 0; color: var(--slate); font-size: 13.5px; line-height: 1.5; }
+
+.links { margin: 0; padding: 0; list-style: none; }
+
+.links li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+
+.links li:first-child { border-top: 0; }
+
+.links a { font-weight: 600; text-decoration: none; }
+
+.links a:hover { color: var(--go-text); text-decoration: underline; text-underline-offset: 3px; }
+
+.foot { margin-top: 26px; }
+
+.foot .uat-btn { display: inline-flex; align-items: center; gap: 6px; }
 </style>

@@ -94,7 +94,7 @@
 					<SetupList :journey="journey" />
 				</section>
 				<section class="who">
-					<h2>{{ t('libresign', 'Features and owners') }}</h2>
+					<h2>{{ t('libresign', 'Features and teams') }}</h2>
 					<p class="who__teams">
 						<span class="uat-label">{{ t('libresign', 'Owning teams') }}</span>
 						<router-link v-for="owningTeam in teamsForJourney(journey)" :key="owningTeam.id" class="who__team" :class="`who__team--${owningTeam.id}`" :to="{ name: 'uatTeam', params: { teamSlug: owningTeam.slug } }">
@@ -104,8 +104,7 @@
 					<ul>
 						<li v-for="feature in featuresForJourney(journey)" :key="feature.id">
 							<router-link :to="{ name: 'uatFeatures', query: { f: feature.id } }">
-								<OwnerChip :id="feature.ownerId" />
-								<span><strong>{{ feature.name }}</strong><small>{{ ownerView(feature.ownerId).name }}</small></span>
+								<span><strong>{{ feature.name }}</strong><small>{{ teamsForFeature(feature.id).map((team) => team.shortName).join(' & ') }}</small></span>
 							</router-link>
 						</li>
 					</ul>
@@ -124,16 +123,15 @@ import { mdiChevronLeft, mdiChevronRight, mdiLinkVariant, mdiMapMarkerQuestionOu
 
 import DownloadButton from '../components/DownloadButton.vue'
 import EmptyState from '../components/EmptyState.vue'
-import OwnerChip from '../components/OwnerChip.vue'
 import RichText from '../components/RichText.vue'
 import SetupList from '../components/SetupList.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import UiIcon from '../components/UiIcon.vue'
 
 import { useJourneyRun } from '../composables/useJourneyRun'
-import { featuresForJourney, flattenSteps, resolveJourney, teamsForJourney } from '../content'
+import { featuresForJourney, flattenSteps, resolveJourney, teamsForFeature, teamsForJourney } from '../content'
 import { useShare } from '../composables/useUi'
-import { ownerView, relatedJourneys, stepCount } from '../lib/catalogue'
+import { relatedJourneys, stepCount } from '../lib/catalogue'
 import { canStart, canViewSteps, STATUS_LABELS } from '../lib/gating'
 import { DIFFICULTY } from '../lib/labels'
 
@@ -275,7 +273,7 @@ dd { margin: 0; font: 600 17px var(--display); }
 
 .who li + li { border-top: 1px solid var(--line); }
 
-.who a { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 4px; text-decoration: none; }
+.who a { display: block; padding: 10px 4px; text-decoration: none; }
 
 .who a:hover strong { color: var(--go-text); }
 

@@ -60,19 +60,20 @@ describe('Features — team assignment', () => {
 		}
 	})
 
-	it('assigns each feature a primary team and lists shared features under both', () => {
-		// Each feature has exactly one primary team, so primary teamIds cover all features.
-		const primary = features.map((f) => f.teamId)
-		expect(primary.length).toBe(features.length)
-		for (const id of primary) {
-			expect(teams.some((t) => t.id === id)).toBe(true)
+	it('assigns each feature a single primary team, with no feature currently shared', () => {
+		const ids = new Set(teams.map((t) => t.id))
+		for (const feature of features) {
+			expect(ids.has(feature.teamId), feature.id).toBe(true)
 		}
-		// F-08 (signing integration) is shared: it appears under both teams.
-		expect(featuresForTeam('core-ux-billing').some((f) => f.id === 'F-08')).toBe(true)
+		// Signer-integration ownership: F-08 belongs entirely to SSO & Signing.
 		expect(featuresForTeam('sso-signing').some((f) => f.id === 'F-08')).toBe(true)
+		expect(featuresForTeam('core-ux-billing').some((f) => f.id === 'F-08')).toBe(false)
+		// The shared-team mechanism exists but no feature uses it right now.
+		expect(features.filter((f) => f.sharedTeamId)).toEqual([])
 	})
 
 	it('resolves a feature to its owning team', () => {
+		expect(teamForFeature('F-08')?.id).toBe('sso-signing') // signing integration, Nelson
 		expect(teamForFeature('F-11')?.id).toBe('sso-signing') // authentication
 		expect(teamForFeature('F-04')?.id).toBe('core-ux-billing') // credits
 		expect(teamForFeature(featureById('F-01')!.id)?.id).toBe('core-ux-billing')

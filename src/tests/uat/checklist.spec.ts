@@ -138,7 +138,7 @@ describe('Excel checklist', () => {
 			'Not Started',
 			'',
 			'F-07',
-			'Shared — Bruno / Nelson',
+			'Bruno — GoPaperless application (payments, credits, sponsorship, recovery, public workflow, operations)',
 		])
 	})
 

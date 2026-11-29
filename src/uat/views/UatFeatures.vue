@@ -15,7 +15,7 @@
 			<div v-for="card in teamCards" :key="card.id" class="team-card">
 				<button type="button" class="button-vue team-card__open" @click="openTeam(card.slug)">
 					<strong>{{ card.name }}</strong>
-					<span class="team-card__meta">{{ card.members.join(', ') }} · {{ n('libresign', '%n feature', '%n features', card.count) }}</span>
+					<span class="team-card__meta">{{ n('libresign', '%n feature', '%n features', card.count) }}</span>
 					<small>{{ card.description }}</small>
 				</button>
 				<button type="button"

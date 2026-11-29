@@ -32,8 +32,8 @@
 			<RichText class="muted" :text="journey.scope" />
 		</section>
 		<section v-if="canViewSteps(journey)">
-			<h3>{{ t('libresign', 'Who to ask') }}</h3>
-			<p class="muted">{{ journeyOwners(journey).map((owner) => owner.name).join(', ') }}</p>
+			<h3>{{ t('libresign', 'Owning team') }}</h3>
+			<p class="muted">{{ teamsForJourney(journey).map((team) => team.name).join(', ') }}</p>
 		</section>
 	</div>
 </template>
@@ -46,7 +46,8 @@ import { t } from '@nextcloud/l10n'
 import RichText from './RichText.vue'
 import StatusBadge from './StatusBadge.vue'
 
-import { journeyOwners, STATUS_MEANING, stepCount } from '../lib/catalogue'
+import { STATUS_MEANING, stepCount } from '../lib/catalogue'
+import { teamsForJourney } from '../content'
 import { canViewSteps } from '../lib/gating'
 import { DIFFICULTY } from '../lib/labels'
 

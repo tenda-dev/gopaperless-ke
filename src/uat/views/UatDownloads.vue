@@ -102,8 +102,20 @@ const example = ['GP-UAT-…', 'Scenario name', 'Notes and what to do', 'What yo
 
 const anatomy = ref<HTMLElement>()
 function showAnatomy(): void {
-	anatomy.value?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
-	anatomy.value?.focus({ preventScroll: true })
+	const el = anatomy.value
+	if (!el) {
+		return
+	}
+	// Scroll our own scroller only. scrollIntoView() walks every scrollable
+	// ancestor, and when the section sits too low for .uat-main to bring it to
+	// the top it propagates to Nextcloud's fixed #content-vue wrapper, shifting
+	// the whole viewport and exposing the instance background underneath.
+	const scroller = el.closest<HTMLElement>('.uat-main')
+	if (scroller) {
+		const top = scroller.scrollTop + el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 12
+		scroller.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+	}
+	el.focus({ preventScroll: true })
 }
 
 const available = journeys.filter(canDownload)
