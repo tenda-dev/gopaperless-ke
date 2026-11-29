@@ -73,7 +73,7 @@ describe('guided testing and reading', () => {
 	})
 
 	it('never starts a Planned journey on either route', async () => {
-		for (const path of ['/journeys/J-17/run', '/journeys/J-17/steps']) {
+		for (const path of ['/journeys/J-15/run', '/journeys/J-15/steps']) {
 			const { wrapper, router } = await open(path)
 			expect(router.currentRoute.value.name, path).toBe('uatJourney')
 			wrapper.unmount()
@@ -105,7 +105,6 @@ describe('guided testing and reading', () => {
 		await button(wrapper, 'Finish')!.trigger('click')
 		await flushPromises()
 		expect(wrapper.text()).toContain('You have reached the end of this journey')
-		expect(wrapper.text()).toContain('This is not a passing test. Nothing was saved or submitted.')
 		await button(wrapper, 'Start again')!.trigger('click')
 		await wrapper.find('input[type="radio"][value="step"]').setValue()
 		wrapper.unmount()

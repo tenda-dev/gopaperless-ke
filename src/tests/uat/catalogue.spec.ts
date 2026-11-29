@@ -54,7 +54,7 @@ describe('step notes', () => {
 
 describe('readiness gating', () => {
 	it('opens the Ready journeys that have steps', () => {
-		const ready = ['J-01', 'J-02', 'J-03', 'J-04', 'J-05', 'J-06', 'J-07', 'J-08', 'J-09', 'J-10', 'J-11', 'J-12', 'J-13', 'J-16', 'J-19', 'J-20']
+		const ready = ['J-01', 'J-02', 'J-03', 'J-04', 'J-05', 'J-06', 'J-07', 'J-08', 'J-09', 'J-10', 'J-11', 'J-12', 'J-13', 'J-14', 'J-17', 'J-18', 'J-19', 'J-20', 'J-21', 'J-22']
 		expect(journeys.filter(canStart).map((j) => j.id)).toEqual(ready)
 		expect(journeys.filter(canDownload).map((j) => j.id)).toEqual(ready)
 	})
@@ -74,7 +74,7 @@ describe('readiness gating', () => {
 	})
 
 	it('never opens a journey without steps, even if marked Ready', () => {
-		const empty = readyCopy('J-17')
+		const empty = readyCopy('J-15')
 		expect(canStart(empty)).toBe(false)
 		expect(canDownload(empty)).toBe(false)
 		expect(canViewSteps(empty)).toBe(false)

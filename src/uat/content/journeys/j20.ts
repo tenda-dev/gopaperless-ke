@@ -1,3 +1,4 @@
+
 /**
  * SPDX-FileCopyrightText: 2026 LibreCode coop and LibreCode contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
@@ -5,151 +6,202 @@
 
 import type { Journey } from '../../types'
 
-// Canonical J-20 — Documents list (F-16). Covers document browsing, status awareness,
-// and available document actions using FilesListNext, the canonical documents-list
-// experience. Confirm FilesListNext is enabled in the environment under test.
+// Canonical J-20 — Ready. Covers the signer-side flow for WhatsApp-originated
+// agreements (Tuandikiane): open the signing link, review the agreement and
+// signing details, and sign using an existing MIMI identity. When the signer is
+// responsible for their own signature, they may use available credits or pay
+// through M-Pesa. Maps to F-20 (WhatsApp signing), F-08 (signing), and F-11
+// (MIMI passkey), all Nelson's team. Payment within this flow is part of F-20;
+// payment rails themselves are covered separately by J-03, J-04, and J-05.
 export const j20: Journey = {
 	id: 'J-20',
-	slug: 'browse-and-manage-your-documents',
-	name: 'Browse and manage your documents list',
-	category: 'Documents',
+	slug: 'sign-a-whatsapp-agreement-with-mimi',
+	name: 'Sign a WhatsApp agreement with your MIMI identity',
+	category: 'Signing',
 	status: 'ready',
 	difficulty: 'medium',
-	duration: '5–10 minutes',
+	duration: '~10 min',
 	purpose:
-		'Confirm that you can find your documents, understand their status, open them and access the actions available to you.',
+		'Confirm that a signer who already has a MIMI identity can open a WhatsApp-originated signing link, review the agreement and their signing details, and sign using their passkey — paying for their own signature first when it is not covered for them.',
 	scope:
-		'Opening the documents list; reviewing document names and statuses, and modified dates where displayed; recognising Draft, Ready to sign, Partially signed and Signed statuses; opening documents; viewing available document actions such as Manage, Open, Download, Rename, Sign, Validate and Delete; and, when the enhanced list is enabled, filtering, sorting and selecting multiple documents.',
+		'Opening the signing link from WhatsApp; reviewing the agreement, signer details and payment responsibility; signing with the MIMI passkey; confirming the signing outcome; and, when the signer must pay, using their own credits or paying by M-Pesa before signing.',
 	exclusions:
-		'Signing a document (J-02); requesting signatures (J-01); and validating a signed document in detail (J-02).',
+		'Signing without an existing MIMI identity (J-21); sending the agreement as the requester (J-19); and creating an agreement using the structured agreement form (J-22).',
 	prerequisites: [
-		'A GoPaperless account you can log into',
-		'At least two documents in different statuses, including one Draft and one Signed document where possible',
+		'A signer account that already has a MIMI identity and passkey',
+		'A WhatsApp-originated signing link that invites the signer to sign',
+		'For the credit-covered scenario: an agreement where the signer is responsible for their signature and has enough credits to cover it',
+		'For the payment scenario: an agreement where the signer is responsible for their signature and does not have enough credits to cover it',
+		'A Safaricom (M-Pesa) number the signer can approve a payment on, for the payment scenario',
 	],
 	preparation: [
-		'Have a few test documents available in different states so you can check their statuses and available actions.',
-		'Confirm that FilesListNext is enabled in the environment under test before starting this journey.',
+		'Open the signing link on the device that holds the signer’s MIMI passkey.',
+		'Confirm whether the requester is paying for the signatures or whether you are expected to cover your own signature.',
+		'For the credit-covered scenario, ensure the signer has enough credits to cover their signature.',
+		'For the payment scenario, ensure the signer does not have enough credits and have their M-Pesa number ready.',
+		'Use a test agreement because signing cannot be undone.',
 	],
 	testData: [
-		'The names of the test documents and their expected statuses',
+		'The WhatsApp signing link',
+		'The signer’s name and the role they are asked to sign as',
+		'The name of the test agreement',
+		'An account with sufficient credits for the credit-covered scenario',
+		'An account with insufficient credits for the payment scenario',
+		'The M-Pesa number for the payment scenario',
 	],
 	scenarios: [
 		{
-			id: 'open-list',
-			name: 'Scenario 1 — Open your documents list',
+			id: 'open-sign',
+			name: 'Scenario 1 — Open the signing link and review',
 			summary:
-				'Open your documents list and check the information displayed for your documents.',
+				'Open the WhatsApp signing link and review the agreement, your signing details and who is paying.',
 			steps: [
 				{
 					id: 'J20-01',
-					title: 'Open your documents list',
-					featureId: 'F-16',
+					title: 'Open the signing link from WhatsApp',
+					featureId: 'F-20',
 					instruction:
-						'Log in to GoPaperless and open your documents list.',
+						'Open the signing link from the WhatsApp message and continue in the browser if asked.',
 					expected:
-						'Your documents are listed. Their names and statuses are visible, along with the modified date where displayed.',
+						'The signing page opens for the agreement you were invited to sign, showing the document and the role you are asked to sign as.',
 				},
 				{
 					id: 'J20-02',
-					title: 'Check document statuses',
-					featureId: 'F-16',
+					title: 'Review the agreement and your signing details',
+					featureId: 'F-08',
 					instruction:
-						'Locate your test documents and compare the statuses shown with their expected statuses.',
+						'Review the agreement content, confirm your name and signing role, inspect the signature shown for you, and check who is responsible for paying for the signature.',
 					expected:
-						'The statuses shown match the expected states of your test documents, such as Draft, Ready to sign, Partially signed or Signed.',
+						'You can review the agreement, identify yourself and your signing role, see the signature presented for you, and determine whether the requester is paying or you are expected to pay for your signature.',
 				},
 			],
 		},
 		{
-			id: 'open-manage',
-			name: 'Scenario 2 — Open and manage a document',
+			id: 'sign-mimi',
+			name: 'Scenario 2 — Sign with your MIMI passkey',
 			summary:
-				'Open a document and view the actions available for it.',
+				'Sign an agreement covered by the requester or otherwise available for signing without requiring you to make an additional payment.',
 			steps: [
 				{
 					id: 'J20-03',
-					title: 'Open a document',
-					featureId: 'F-16',
+					title: 'Sign with your MIMI passkey',
+					featureId: 'F-11',
 					instruction:
-						'Select a document from your list.',
+						'Choose to sign and approve the MIMI passkey prompt when it appears.',
 					expected:
-						'The selected document opens for viewing.',
-				},
-				{
-					id: 'J20-04',
-					title: 'View the document’s actions',
-					featureId: 'F-16',
-					instruction:
-						'Open the available actions for a document using its row menu or Manage option, where available.',
-					expected:
-						'The document’s available actions are displayed. You can identify the actions offered for that document, such as Manage, Open, Download or Rename, where available.',
+						'The passkey confirmation completes and GoPaperless displays the signing outcome. Record the status or confirmation message shown.',
+					extras: [
+						{
+							kind: 'warning',
+							text:
+								'Signing cannot be undone. Use only a test agreement with no real personal information.',
+						},
+						{
+							kind: 'troubleshooting',
+							text:
+								'If the passkey prompt does not appear or reports that MIMI is not answering, record the issue. Do not assume the document was signed.',
+						},
+					],
 				},
 			],
 		},
 		{
-			id: 'status-actions',
-			name: 'Scenario 3 — Confirm actions match a document’s status',
+			id: 'signer-covered',
+			name: 'Scenario 3 — Sign using your own credits',
 			summary:
-				'Check the actions offered for documents that are ready to sign or fully signed.',
+				'When you are responsible for your own signature but have enough credits, sign without making an additional payment.',
 			steps: [
 				{
-					id: 'J20-05',
-					title: 'Check status-dependent actions',
-					featureId: 'F-16',
+					id: 'J20-04',
+					title: 'Confirm your credits cover your signature',
+					featureId: 'F-20',
 					instruction:
-						'For a document that is Ready to sign, check whether a Sign action is offered. For a fully signed document, check whether a Validate action is offered.',
+						'Open an agreement where you are responsible for your own signature and have enough credits. Check the credits information before signing.',
 					expected:
-						'The available actions reflect the document’s current state. Sign is available where applicable for the document you can sign, and Validate is available for a fully signed document where applicable.',
+						'The page shows that your available credits cover your signature and no additional payment is requested.',
+				},
+				{
+					id: 'J20-05',
+					title: 'Sign using your credits',
+					featureId: 'F-11',
+					instruction:
+						'Choose to sign and approve the MIMI passkey prompt when it appears.',
+					expected:
+						'The signing flow completes without requesting an additional payment. Record the signing confirmation and any credit information displayed.',
+					extras: [
+						{
+							kind: 'warning',
+							text:
+								'Signing cannot be undone. Use only a test agreement with no real personal information.',
+						},
+					],
+				},
+			],
+		},
+		{
+			id: 'signer-pays',
+			name: 'Scenario 4 — Pay for your own signature using M-Pesa',
+			summary:
+				'When the requester is not covering your signature and your credits are insufficient, pay using M-Pesa before signing.',
+			steps: [
+				{
+					id: 'J20-06',
+					title: 'Pay for your signature using M-Pesa',
+					featureId: 'F-20',
+					instruction:
+						'On an agreement where you must cover your own signature and your credits are insufficient, select M-Pesa using your own number and choose to pay the amount shown.',
+					expected:
+						'The page shows the credit shortfall and an M-Pesa payment prompt appears on your phone for the amount displayed.',
+				},
+				{
+					id: 'J20-07',
+					title: 'Complete payment and continue signing',
+					featureId: 'F-11',
+					instruction:
+						'Approve the M-Pesa prompt with your PIN. Follow the next step presented to continue signing and approve the MIMI passkey prompt when it appears.',
+					expected:
+						'Record whether payment is confirmed, whether a receipt reference is displayed, whether the passkey prompt appears, and whether your signature is successfully completed.',
 					extras: [
 						{
 							kind: 'checkpoint',
 							text:
-								'Delete may also be available for documents you can remove. Do not delete any documents during this check.',
+								'Verify whether payment confirmation automatically opens the passkey prompt or whether you must take another action to continue signing. Do not assume the sequence is automatic.',
+						},
+						{
+							kind: 'warning',
+							text:
+								'Only approve the payment for the test agreement and the amount shown on the payment prompt.',
 						},
 					],
 				},
 			],
 		},
 		{
-			id: 'enhanced-list',
-			name: 'Scenario 4 — Filter, sort and select documents',
-			summary: 'Use the documents list filters, sorting and multi-selection controls.',
+			id: 'signer-payment-cancelled',
+			name: 'Scenario 5 — Handle a cancelled payment',
+			summary:
+				'Cancel an M-Pesa payment attempt and observe whether signing remains blocked and what options are available.',
 			steps: [
 				{
-					id: 'J20-06',
-					title: 'Filter documents by status',
-					featureId: 'F-16',
-					instruction: 'Apply a status filter such as Signed.',
-					expected:
-						'The list displays documents matching the selected status. The active filter is visible in the list controls.',
-					extras: [
-						{
-							kind: 'troubleshooting',
-							text:
-								'Status filtering, modified-date filtering, sorting and multi-selection belong to the enhanced documents list. If these controls are unavailable, record that the enhanced list is not enabled and mark this scenario as not applicable rather than failed.',
-						},
-					],
-				},
-				{
-					id: 'J20-07',
-					title: 'Filter by modified date and sort',
-					featureId: 'F-16',
-					instruction:
-						'Apply a modified-date filter and sort the list using one of its available columns.',
-					expected:
-						'The displayed documents reflect the selected filter and sorting order.',
-				},
-				{
 					id: 'J20-08',
-					title: 'Select multiple documents',
-					featureId: 'F-16',
+					title: 'Cancel the M-Pesa payment',
+					featureId: 'F-20',
 					instruction:
-						'Select more than one document.',
+						'On an agreement where you are responsible for your signature and your credits are insufficient, start the M-Pesa payment and cancel the payment prompt before completing it.',
 					expected:
-						'The selected documents are visibly marked, and the interface reflects the current selection.',
+						'The payment attempt does not complete successfully. Record the message or status displayed and whether the agreement remains available for review.',
+				},
+				{
+					id: 'J20-09',
+					title: 'Check the signing status and available actions',
+					featureId: 'F-20',
+					instruction:
+						'Return to the signing page if the application allows it and inspect the payment status and available signing actions.',
+					expected:
+						'Record whether signing remains blocked due to insufficient credits, whether the agreement remains unsigned, and whether another payment attempt or payment method is offered. Report what is displayed without assuming retry options are available.',
 				},
 			],
 		},
 	],
-	featureIds: ['F-16'],
+	featureIds: ['F-20', 'F-08', 'F-11'],
 }

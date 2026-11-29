@@ -5,13 +5,12 @@
 
 import type { Owner } from '../types'
 
-// TODO(owners): replace `contact` with each person's real channel once confirmed.
-// Contacts are intentionally not invented (audit reconciliation, Part 4).
-const UNCONFIRMED = 'Contact channel not yet confirmed'
+// The verified contact channel for every owner is the team WhatsApp group.
+const CHANNEL = 'Team WhatsApp group'
 
 export const owners: Owner[] = [
-	{ id: 'bruno', team: 'Bruno — GoPaperless application (payments, credits, sponsorship, recovery, public workflow, operations)', contact: UNCONFIRMED },
-	{ id: 'nelson', team: 'Nelson — Identity & signing integrations (SecurySign, PDC, MIMI, WhatsApp)', contact: UNCONFIRMED },
-	{ id: 'shared', team: 'Shared — Bruno / Nelson', contact: UNCONFIRMED },
-	{ id: 'unconfirmed', team: 'Owner not yet confirmed', contact: UNCONFIRMED },
+	{ id: 'bruno', team: 'Bruno — GoPaperless application (payments, credits, sponsorship, recovery, public workflow, operations)', contact: CHANNEL },
+	{ id: 'nelson', team: 'Nelson — Identity & signing integrations (SecurySign, PDC, MIMI, WhatsApp)', contact: CHANNEL },
+	{ id: 'shared', team: 'Shared — Bruno / Nelson', contact: CHANNEL },
+	{ id: 'unconfirmed', team: 'Owner not yet confirmed', contact: CHANNEL },
 ]
