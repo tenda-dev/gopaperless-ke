@@ -17,12 +17,14 @@ body {
     'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }
 
-button,
-.button-vue,
-input,
-label,
-p,
-span {
+/* The UAT Hub (.uat) sets its own type roles, so it is excluded.
+   :where() keeps each selector's specificity unchanged. */
+button:not(:where(.uat *)),
+.button-vue:not(:where(.uat *)),
+input:not(:where(.uat *)),
+label:not(:where(.uat *)),
+p:not(:where(.uat *)),
+span:not(:where(.uat *)) {
     font-family: 'Space Grotesk', sans-serif !important;
 }
 
@@ -160,7 +162,9 @@ body.theme-dark .app-navigation-list span {
 	color: white;
 }
 
-.button-vue {
+/* The UAT Hub (.uat) styles its own buttons. :where() keeps this rule's specificity
+   unchanged everywhere else. */
+.button-vue:not(:where(.uat *)) {
 	padding: 5px 20px !important;
     border-radius: 10px !important;
 }
