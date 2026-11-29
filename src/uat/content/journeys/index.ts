@@ -24,11 +24,13 @@ import { j16 } from './j16'
 import { j17 } from './j17'
 import { j18 } from './j18'
 import { j19 } from './j19'
+import { j20 } from './j20'
 
-// Canonical catalogue, reconciled to the code-verification audit (J-01…J-18).
+// Canonical catalogue
 // A journey becomes startable and downloadable only when its owner has reviewed
 // it and its `status` is changed to 'ready' in its own file.
 export const journeys: Journey[] = [
 	j01, j02, j03, j04, j05, j06, j07, j08, j09,
 	j10, j11, j12, j13, j14, j15, j16, j17, j18, j19,
+	j20,
 ]
