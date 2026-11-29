@@ -44,14 +44,50 @@ defineProps<{ journey: Journey }>()
 </script>
 
 <style scoped>
-.start { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px 32px; padding: 24px 26px; border: 1px solid var(--wash-line); border-radius: var(--r-stage); box-shadow: var(--shadow-lift); }
+.start {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 20px 32px;
+	padding: 24px 26px;
+	border: 1px solid var(--wash-line);
+	border-radius: var(--r-stage);
+	box-shadow: var(--shadow-lift);
+}
 
-.start__kicker { display: flex; align-items: center; gap: 5px; margin-bottom: 6px; color: var(--go-text); font-size: 13px; font-weight: 600; }
+.start__kicker {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	margin-bottom: 6px;
+	color: var(--go-text);
+	font-size: 13px;
+	font-weight: 600;
+}
 
-.start h2 { margin-bottom: 4px; }
+.start h2 {
+	margin-bottom: 4px;
+}
 
-.start__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 12px; color: var(--slate); font-size: 13px; }
+.start__meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 18px;
+	margin-top: 12px;
+	color: var(--slate);
+	font-size: 13px;
+}
 
-.start__actions { display: grid; gap: 6px; }
-@media (max-width: 719px) { .start { grid-template-columns: 1fr; padding: 20px 18px; } }
+.start__actions {
+	display: grid;
+	gap: 6px;
+}
+
+@media (max-width: 719px) {
+	.start {
+		grid-template-columns: 1fr;
+		padding: 20px 18px;
+	}
+}
 </style>

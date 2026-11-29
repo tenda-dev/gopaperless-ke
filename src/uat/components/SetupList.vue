@@ -34,15 +34,39 @@ const groups = computed(() => [
 </script>
 
 <style scoped>
-.setup { display: grid; gap: 24px; }
+.setup {
+	display: grid;
+	gap: 24px;
+}
 
-h3 { margin-bottom: 4px; }
+h3 {
+	margin-bottom: 4px;
+}
 
-ul { margin: 0; padding: 0; list-style: none; }
+ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
 
-li { position: relative; padding: 9px 0 9px 20px; border-top: 1px solid var(--line); }
+li {
+	position: relative;
+	padding: 9px 0 9px 20px;
+	border-top: 1px solid var(--line);
+}
 
-li:first-child { border-top: 0; }
+li:first-child {
+	border-top: 0;
+}
 
-li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 18px; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+li::before {
+	content: '';
+	position: absolute;
+	inset-inline-start: 2px;
+	top: 18px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--faint);
+}
 </style>

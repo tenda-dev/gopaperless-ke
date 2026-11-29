@@ -56,18 +56,60 @@ onBeforeUnmount(() => window.removeEventListener('keydown', slash))
 </script>
 
 <style scoped>
-.search { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px 0 13px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--paper); color: var(--slate); transition: border-color .15s, box-shadow .15s; }
+.search {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 44px;
+	padding: 0 8px 0 13px;
+	border: 1px solid var(--line-strong);
+	border-radius: 12px;
+	background: var(--paper);
+	color: var(--slate);
+	transition: border-color .15s, box-shadow .15s;
+}
 
-.search:focus-within { border-color: var(--go-text); box-shadow: 0 0 0 3px var(--go-ring); }
+.search:focus-within {
+	border-color: var(--go-text);
+	box-shadow: 0 0 0 3px var(--go-ring);
+}
 
-input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; }
+input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+}
 
-input::-webkit-search-cancel-button { display: none; }
+input::-webkit-search-cancel-button {
+	display: none;
+}
 
-input::placeholder { color: var(--slate); }
+input::placeholder {
+	color: var(--slate);
+}
 
-kbd { margin-inline-end: 4px; padding: 0 7px; border: 1px solid var(--line-strong); border-radius: 6px; font: 500 12px/20px var(--mono); }
+kbd {
+	margin-inline-end: 4px;
+	padding: 0 7px;
+	border: 1px solid var(--line-strong);
+	border-radius: 6px;
+	font: 500 12px/20px var(--mono);
+}
 
-.search .uat-iconbtn { width: 30px; height: 30px; min-height: 30px; }
-@media (max-width: 859px) { kbd { display: none; } }
+.search .uat-iconbtn {
+	width: 30px;
+	height: 30px;
+	min-height: 30px;
+}
+
+@media (max-width: 859px) {
+	kbd {
+		display: none;
+	}
+}
 </style>

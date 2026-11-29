@@ -5,8 +5,7 @@
 
 import type { Journey } from '../../types'
 
-// Canonical J-01 (was Hub J-02 "Request a signature from others").
-// Draft pending owner spot-check; the signature positions editor is still changing.
+
 export const j01: Journey = {
 	id: 'J-01',
 	slug: 'create-a-document-and-request-signatures',

@@ -7,9 +7,6 @@
 import type { Journey } from '../../types'
 
 // Core journey: Register and obtain a Personal Digital Certificate.
-// The certificate — including its one-time fee — is obtained entirely in Tendaworld
-// onboarding (Nelson / SSO & Signing Integrations); GoPaperless only checks readiness.
-// GoPaperless credits (F-04) are for signing documents, not certificate access.
 export const j08: Journey = {
 	id: 'J-08',
 	slug: 'register-and-obtain-a-personal-digital-certificate',

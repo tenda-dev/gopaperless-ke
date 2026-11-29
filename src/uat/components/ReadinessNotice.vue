@@ -30,11 +30,23 @@ const STATUSES: JourneyStatus[] = ['ready', 'draft', 'planned']
 </script>
 
 <style scoped>
-.meanings { margin: 0; }
+.meanings {
+	margin: 0;
+}
 
-.meanings > div { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.meanings>div {
+	display: grid;
+	grid-template-columns: 92px 1fr;
+	gap: 12px;
+	padding: 14px 0;
+	border-top: 1px solid var(--line);
+}
 
-.meanings > div:first-child { border-top: 0; }
+.meanings>div:first-child {
+	border-top: 0;
+}
 
-dd { margin: 0; }
+dd {
+	margin: 0;
+}
 </style>

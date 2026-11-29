@@ -16,13 +16,34 @@ const INITIALS: Record<OwnerId, string> = { bruno: 'B', nelson: 'N', shared: 'BN
 </script>
 
 <style scoped>
-.avatar { display: inline-grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 600 13px var(--display); }
+.avatar {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+	font: 600 13px var(--display);
+}
 
-.avatar--bruno { background: #e3f1ea; color: #0b5b37; }
+.avatar--bruno {
+	background: #e3f1ea;
+	color: #0b5b37;
+}
 
-.avatar--nelson { background: #e6ecf8; color: #26497f; }
+.avatar--nelson {
+	background: #e6ecf8;
+	color: #26497f;
+}
 
-.avatar--shared { background: linear-gradient(135deg, #e3f1ea 50%, #e6ecf8 50%); color: var(--ink); font-size: 11px; }
+.avatar--shared {
+	background: linear-gradient(135deg, #e3f1ea 50%, #e6ecf8 50%);
+	color: var(--ink);
+	font-size: 11px;
+}
 
-.avatar--unconfirmed { border: 1.5px dashed var(--faint); color: var(--slate); }
+.avatar--unconfirmed {
+	border: 1.5px dashed var(--faint);
+	color: var(--slate);
+}
 </style>

@@ -3,7 +3,7 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- The Test ID links this screen to one row of the workbook. -->
+<!-- The Test ID links this screen to one row of the test workflow. -->
 <template>
 	<button type="button"
 		class="button-vue testid"
@@ -43,13 +43,37 @@ async function copy(): Promise<void> {
 </script>
 
 <style scoped>
-.testid { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 34px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); cursor: pointer; transition: border-color .15s, background .15s; }
+.testid {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: 100%;
+	min-height: 34px;
+	padding: 0 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: var(--paper);
+	color: var(--ink);
+	cursor: pointer;
+	transition: border-color .15s, background .15s;
+}
 
-.testid:hover { border-color: var(--go-text); background: var(--wash); }
+.testid:hover {
+	border-color: var(--go-text);
+	background: var(--wash);
+}
 
-.testid code { padding: 0; background: none; font-size: 13px; }
+.testid code {
+	padding: 0;
+	background: none;
+	font-size: 13px;
+}
 
-.testid .uat-icon { color: var(--slate); }
+.testid .uat-icon {
+	color: var(--slate);
+}
 
-.testid .uat-icon { color: var(--slate); }
+.testid .uat-icon {
+	color: var(--slate);
+}
 </style>

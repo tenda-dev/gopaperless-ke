@@ -19,11 +19,35 @@ defineProps<{ text: string }>()
 .uat-md {
 	overflow-wrap: anywhere;
 
-	:deep(p) { margin: 0; }
-	:deep(p + p), :deep(ul), :deep(ol) { margin-top: 10px; }
-	:deep(ul) { padding-inline-start: 20px; list-style: disc; }
-	:deep(ol) { padding-inline-start: 20px; list-style: decimal; }
-	:deep(li) { margin-bottom: 6px; }
-	:deep(a) { color: var(--go-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+	:deep(p) {
+		margin: 0;
+	}
+
+	:deep(p + p),
+	:deep(ul),
+	:deep(ol) {
+		margin-top: 10px;
+	}
+
+	:deep(ul) {
+		padding-inline-start: 20px;
+		list-style: disc;
+	}
+
+	:deep(ol) {
+		padding-inline-start: 20px;
+		list-style: decimal;
+	}
+
+	:deep(li) {
+		margin-bottom: 6px;
+	}
+
+	:deep(a) {
+		color: var(--go-text);
+		font-weight: 600;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
 }
 </style>
