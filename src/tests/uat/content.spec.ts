@@ -64,6 +64,8 @@ describe('UAT content integrity', () => {
 		expect(j20.status).toBe('ready')
 		expect(j20.category).toBe('Documents')
 		expect(j20.featureIds).toEqual(['F-16'])
+		expect(featureById('F-16')!.ownerId).toBe('bruno')
+		expect(featureById('F-16')!.teamId).toBe('core-ux-billing')
 		expect(journeysForFeature('F-16').map((j) => j.id)).toEqual(expect.arrayContaining(['J-01', 'J-02', 'J-20']))
 	})
 

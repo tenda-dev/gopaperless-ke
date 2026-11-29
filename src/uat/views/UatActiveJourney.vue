@@ -47,8 +47,7 @@
 				<section v-if="finished" class="end" role="status">
 					<span class="end__mark"><UiIcon :path="mdiFlagCheckered" :size="28" /></span>
 					<h1 ref="heading" tabindex="-1">{{ t('libresign', 'You have reached the end of this journey') }}</h1>
-					<p><strong>{{ t('libresign', 'This is not a passing test. Nothing was saved or submitted.') }}</strong></p>
-					<p class="muted">{{ t('libresign', 'Record each step’s result in the Excel checklist, and report findings through the team’s usual Plane process.') }}</p>
+					<p class="muted">{{ t('libresign', 'Record each step’s result in the Excel checklist, and report findings through the team’s WhatsApp group.') }}</p>
 					<div class="end__actions">
 						<DownloadButton :journey="journey" primary />
 						<router-link class="uat-btn" :to="{ name: 'uatGuide', query: { s: '6-report' } }">{{ t('libresign', 'How to report') }}</router-link>
@@ -159,6 +158,8 @@ import StepRenderer from '../components/StepRenderer.vue'
 import TestId from '../components/TestId.vue'
 import UiIcon from '../components/UiIcon.vue'
 
+import { notify } from '../../services/toast'
+import { fireConfetti } from '../composables/useConfetti'
 import { useJourneyRun } from '../composables/useJourneyRun'
 import { useMedia } from '../composables/useUi'
 import { featureById, flattenSteps, resolveJourney } from '../content'
@@ -316,9 +317,22 @@ function move(delta: 1 | -1): void {
 function finish(): void {
 	wantsFocus = true
 	// In the whole-scenario view the position is the scenario's first step.
+	const wasComplete = !!run?.complete.value
 	run?.goTo(flat.length - 1)
 	run?.finish()
 	syncUrl()
+	// Celebrate only on the transition into completion, so a rerender or a repeated
+	// call never fires it twice. finish() is the single explicit completion action.
+	if (run?.complete.value && !wasComplete) {
+		notify({
+			message: t('libresign', 'Journey completed! 🎉'),
+			description: t('libresign', 'You’ve completed all scenarios in this journey. Great work!'),
+			type: 'success',
+			icon: 'success',
+			rich: true,
+		})
+		void fireConfetti()
+	}
 }
 
 function restart(): void {
