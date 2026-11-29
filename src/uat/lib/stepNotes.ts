@@ -10,8 +10,7 @@ type TextExtra = Extract<StepExtra, { text: string }>
 /**
  * Some authored checkpoints are conditions to meet before acting. The content
  * model has no separate kind for them, so they are recognised by their opening
- * words. catalogue.spec.ts pins which steps match, so a rewording cannot move
- * one silently.
+ * words.
  */
 export function isPrecondition(text: string): boolean {
 	return /^(before starting|administrator only|this scenario is conditional)/i.test(text)
@@ -19,7 +18,7 @@ export function isPrecondition(text: string): boolean {
 
 /**
  * A step's notes, grouped by when the tester needs them. The guided view and the
- * workbook both use this, so they cannot disagree.
+ * testing workflow both use this, so they cannot disagree.
  */
 export function stepNotes(step: Step) {
 	const extras = step.extras ?? []

@@ -107,89 +107,267 @@ const ownerName = computed(() => ownerView((props.step.featureId && ownerForFeat
 </script>
 
 <style scoped>
-.body { display: grid; gap: 14px; }
-
-/* Labels, not titles: Inter, so Space Grotesk stays for titles. */
-h3 { display: flex; align-items: center; gap: 7px; font: 600 13px/16px var(--body); letter-spacing: 0; }
-
-.before { padding: 14px 18px; border: 1px solid var(--amber-line); border-radius: var(--r-surface); background: var(--amber-wash); font-size: 14px; }
-
-.before h3 { color: var(--amber-text); margin-bottom: 4px; }
-
-.before p + p { margin-top: 8px; }
-
-.pair { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-stage); background: var(--paper); box-shadow: var(--shadow-lift); }
-
-.half { position: relative; padding: 22px 26px 24px 74px; }
-
-.half__node { position: absolute; z-index: 1; top: 18px; inset-inline-start: 22px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
-
-.half--do .half__node { background: var(--ink); color: #fff; }
-
-.half--see .half__node { background: var(--go); color: #fff; }
-
-.half--do::after { content: ''; position: absolute; top: 54px; bottom: -20px; inset-inline-start: 38px; width: 2px; background: linear-gradient(var(--ink), var(--go)); }
-
-.half--see { border-top: 1px solid var(--wash-line); background: var(--wash); }
-
-.half > h3 { padding-top: 5px; } /* centres the label on the 34px node */
-
-.half--do h3 { color: var(--ink); }
-
-.half--see h3 { color: var(--go-text); }
-
-.half__text { max-width: 60ch; margin-top: 8px; font-size: 18px; line-height: 1.55; }
-
-.body :deep(strong) { font-weight: 600; } /* one bold weight, never heavier than the title */
-
-.half__text :deep(code) { background: var(--paper); border: 1px solid var(--line-strong); }
-
-.data { margin: 16px 0 0; padding: 10px 14px; border-radius: var(--r-control); background: var(--mist); font-size: 13.5px; }
-
-.data dt { font-weight: 600; }
-
-.data dd { margin: 2px 0 0; color: var(--slate); }
-
-.note { padding: 4px 18px; font-size: 14px; }
-
-.note p { margin-top: 3px; color: var(--slate); }
-
-.fail { border: 1px solid var(--line); border-radius: var(--r-surface); transition: border-color .2s; }
-
-.fail.open { border-color: var(--line-strong); }
-
-.fail > button { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; min-height: 50px; padding: 10px 14px 10px 16px; border: 0; border-radius: var(--r-surface); background: none; color: inherit; font-size: 14px; font-weight: 600; text-align: start; cursor: pointer; }
-
-.fail > button:hover { background: var(--mist); }
-
-.fail small { color: var(--slate); font-weight: 400; font-size: 12.5px; }
-
-.fail__chev { margin-inline-start: auto; color: var(--slate); transition: transform .24s var(--ease); }
-
-.fail.open .fail__chev { transform: rotate(180deg); }
-
-.fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .26s var(--ease); }
-
-.fail.open .fold { grid-template-rows: 1fr; }
-
-.fold > div { min-height: 0; overflow: hidden; }
-
-.fail__body { padding: 2px 18px 18px; font-size: 14px; }
-
-.fail__body :deep(.uat-callout--troubleshooting) { margin-bottom: 12px; padding: 10px 14px; border-radius: var(--r-control); background: var(--mist); }
-
-.fail ol { margin: 0 0 12px; padding-inline-start: 20px; }
-
-.fail li { margin-bottom: 6px; }
-@media (max-width: 599px) {
-	.half { padding: 16px 16px 20px; }
-	.half__node { position: static; float: inline-start; width: 28px; height: 28px; margin-inline-end: 10px; }
-	.half > h3 { min-height: 28px; padding-top: 0; }
-	.half--do::after { display: none; }
-	.half__text { clear: both; padding-top: 4px; font-size: 16.5px; }
+.body {
+	display: grid;
+	gap: 14px;
 }
 
-.shot img { max-width: 100%; border: 1px solid var(--line); border-radius: var(--r-control); }
+/* Labels, not titles: Inter, so Space Grotesk stays for titles. */
+h3 {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font: 600 13px/16px var(--body);
+	letter-spacing: 0;
+}
 
-.shot figcaption { color: var(--slate); font-size: 12.5px; }
+.before {
+	padding: 14px 18px;
+	border: 1px solid var(--amber-line);
+	border-radius: var(--r-surface);
+	background: var(--amber-wash);
+	font-size: 14px;
+}
+
+.before h3 {
+	color: var(--amber-text);
+	margin-bottom: 4px;
+}
+
+.before p+p {
+	margin-top: 8px;
+}
+
+.pair {
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--r-stage);
+	background: var(--paper);
+	box-shadow: var(--shadow-lift);
+}
+
+.half {
+	position: relative;
+	padding: 22px 26px 24px 74px;
+}
+
+.half__node {
+	position: absolute;
+	z-index: 1;
+	top: 18px;
+	inset-inline-start: 22px;
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 50%;
+}
+
+.half--do .half__node {
+	background: var(--ink);
+	color: #fff;
+}
+
+.half--see .half__node {
+	background: var(--go);
+	color: #fff;
+}
+
+.half--do::after {
+	content: '';
+	position: absolute;
+	top: 54px;
+	bottom: -20px;
+	inset-inline-start: 38px;
+	width: 2px;
+	background: linear-gradient(var(--ink), var(--go));
+}
+
+.half--see {
+	border-top: 1px solid var(--wash-line);
+	background: var(--wash);
+}
+
+.half>h3 {
+	padding-top: 5px;
+}
+
+/* centres the label on the 34px node */
+
+.half--do h3 {
+	color: var(--ink);
+}
+
+.half--see h3 {
+	color: var(--go-text);
+}
+
+.half__text {
+	max-width: 60ch;
+	margin-top: 8px;
+	font-size: 18px;
+	line-height: 1.55;
+}
+
+.body :deep(strong) {
+	font-weight: 600;
+}
+
+/* one bold weight, never heavier than the title */
+
+.half__text :deep(code) {
+	background: var(--paper);
+	border: 1px solid var(--line-strong);
+}
+
+.data {
+	margin: 16px 0 0;
+	padding: 10px 14px;
+	border-radius: var(--r-control);
+	background: var(--mist);
+	font-size: 13.5px;
+}
+
+.data dt {
+	font-weight: 600;
+}
+
+.data dd {
+	margin: 2px 0 0;
+	color: var(--slate);
+}
+
+.note {
+	padding: 4px 18px;
+	font-size: 14px;
+}
+
+.note p {
+	margin-top: 3px;
+	color: var(--slate);
+}
+
+.fail {
+	border: 1px solid var(--line);
+	border-radius: var(--r-surface);
+	transition: border-color .2s;
+}
+
+.fail.open {
+	border-color: var(--line-strong);
+}
+
+.fail>button {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	width: 100%;
+	min-height: 50px;
+	padding: 10px 14px 10px 16px;
+	border: 0;
+	border-radius: var(--r-surface);
+	background: none;
+	color: inherit;
+	font-size: 14px;
+	font-weight: 600;
+	text-align: start;
+	cursor: pointer;
+}
+
+.fail>button:hover {
+	background: var(--mist);
+}
+
+.fail small {
+	color: var(--slate);
+	font-weight: 400;
+	font-size: 12.5px;
+}
+
+.fail__chev {
+	margin-inline-start: auto;
+	color: var(--slate);
+	transition: transform .24s var(--ease);
+}
+
+.fail.open .fail__chev {
+	transform: rotate(180deg);
+}
+
+.fold {
+	display: grid;
+	grid-template-rows: 0fr;
+	transition: grid-template-rows .26s var(--ease);
+}
+
+.fail.open .fold {
+	grid-template-rows: 1fr;
+}
+
+.fold>div {
+	min-height: 0;
+	overflow: hidden;
+}
+
+.fail__body {
+	padding: 2px 18px 18px;
+	font-size: 14px;
+}
+
+.fail__body :deep(.uat-callout--troubleshooting) {
+	margin-bottom: 12px;
+	padding: 10px 14px;
+	border-radius: var(--r-control);
+	background: var(--mist);
+}
+
+.fail ol {
+	margin: 0 0 12px;
+	padding-inline-start: 20px;
+}
+
+.fail li {
+	margin-bottom: 6px;
+}
+
+@media (max-width: 599px) {
+	.half {
+		padding: 16px 16px 20px;
+	}
+
+	.half__node {
+		position: static;
+		float: inline-start;
+		width: 28px;
+		height: 28px;
+		margin-inline-end: 10px;
+	}
+
+	.half>h3 {
+		min-height: 28px;
+		padding-top: 0;
+	}
+
+	.half--do::after {
+		display: none;
+	}
+
+	.half__text {
+		clear: both;
+		padding-top: 4px;
+		font-size: 16.5px;
+	}
+}
+
+.shot img {
+	max-width: 100%;
+	border: 1px solid var(--line);
+	border-radius: var(--r-control);
+}
+
+.shot figcaption {
+	color: var(--slate);
+	font-size: 12.5px;
+}
 </style>

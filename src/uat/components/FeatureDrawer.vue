@@ -18,12 +18,11 @@
 		<section>
 			<span class="uat-label">{{ t('libresign', 'Tested in journeys') }}</span>
 			<div v-if="testedIn.length" class="uat-card">
-				<router-link v-for="journey in testedIn"
-					:key="journey.id"
-					class="uat-row"
-					:to="{ name: 'uatJourney', params: { journeyId: journey.id } }"
-					@click="emit('close')">
-					<span class="uat-row__title">{{ journey.name }} <StatusBadge :status="journey.status" /></span>
+				<router-link v-for="journey in testedIn" :key="journey.id" class="uat-row"
+					:to="{ name: 'uatJourney', params: { journeyId: journey.id } }" @click="emit('close')">
+					<span class="uat-row__title">{{ journey.name }}
+						<StatusBadge :status="journey.status" />
+					</span>
 				</router-link>
 			</div>
 			<p v-else class="uat-muted">{{ t('libresign', 'No journey covers this feature yet.') }}</p>
@@ -52,5 +51,7 @@ const testedIn = computed(() => journeysForFeature(props.feature.id))
 </script>
 
 <style scoped lang="scss">
-section { margin-top: 18px; }
+section {
+	margin-top: 18px;
+}
 </style>

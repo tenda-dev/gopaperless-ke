@@ -10,9 +10,7 @@ import type { Journey } from '../../types'
 // agreements (Tuandikiane): open the signing link, review the agreement and
 // signing details, and sign using an existing MIMI identity. When the signer is
 // responsible for their own signature, they may use available credits or pay
-// through M-Pesa. Maps to F-20 (WhatsApp signing), F-08 (signing), and F-11
-// (MIMI passkey), all Nelson's team. Payment within this flow is part of F-20;
-// payment rails themselves are covered separately by J-03, J-04, and J-05.
+// through M-Pesa.
 export const j20: Journey = {
 	id: 'J-20',
 	slug: 'sign-a-whatsapp-agreement-with-mimi',

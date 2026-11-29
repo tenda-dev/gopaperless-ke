@@ -9,9 +9,7 @@ import type { Journey } from '../../types'
 // Canonical J-19 — Ready. Covers the requester/moderator flow for WhatsApp-
 // originated agreements (Tuandikiane): review the drafted agreement, confirm
 // signing details, and send it for signing, purchasing additional credits when
-// necessary. Owned by Nelson's team and mapped to F-20 (WhatsApp signing) and
-// F-11 (MIMI passkey). Payment within this flow is part of F-20; the payment
-// rails themselves are covered separately by J-03, J-04, and J-05.
+// necessary.
 export const j19: Journey = {
 	id: 'J-19',
 	slug: 'seal-and-send-a-whatsapp-agreement',

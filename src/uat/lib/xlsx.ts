@@ -4,13 +4,16 @@
  */
 
 /**
- * A deliberately small .xlsx writer: one main sheet (a header row plus text rows,
- * with column widths, a frozen header, an autofilter, one dropdown column and
- * value-based highlighting of that column) and an optional plain reference sheet.
- * It is not a general spreadsheet library.
+ * A deliberately small .xlsx writer supporting a single primary sheet with a
+ * header row, text rows, column widths, a frozen header, an autofilter,
+ * a dropdown column, and value-based highlighting for that column. An optional
+ * plain reference sheet is also supported.
  *
- * Excel rejects a workbook whose worksheet children are out of schema order, so
- * keep the order in sheetXml().
+ * This is purpose-built for our checklist exports, not a general-purpose
+ * spreadsheet library.
+ *
+ * Excel rejects worksheets whose child elements are out of schema order, so
+ * preserve the required ordering in sheetXml().
  */
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

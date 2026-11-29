@@ -42,11 +42,9 @@
 		border-radius: 0;
 	}
 
-	// The Hub lives inside a fixed, viewport-tall wrapper and scrolls internally
-	// via .uat-main. NcContent's #content-vue is overflow:hidden, which still
-	// allows *programmatic* scrolling (focus(), scrollIntoView()) — that would
-	// shift the whole fixed viewport and expose the instance background beneath.
-	// clip pins it, matching #content above, so .uat-main stays the only scroller.
+	// Prevent the fixed Hub viewport from scrolling, keeping .uat-main as the
+	// sole scroll container. Programmatic scrolling (e.g. focus or scrollIntoView)
+	// can otherwise move the viewport and expose the background beneath it.
 	#content-vue {
 		overflow: clip;
 	}

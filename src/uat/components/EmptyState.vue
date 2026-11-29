@@ -7,7 +7,9 @@
 	<div class="empty">
 		<UiIcon :path="icon" :size="28" />
 		<h3>{{ title }}</h3>
-		<p><slot /></p>
+		<p>
+			<slot />
+		</p>
 		<slot name="action" />
 	</div>
 </template>
@@ -19,9 +21,21 @@ defineProps<{ icon: string, title: string }>()
 </script>
 
 <style scoped>
-.empty { display: grid; justify-items: center; gap: 8px; padding: 48px 20px; text-align: center; }
+.empty {
+	display: grid;
+	justify-items: center;
+	gap: 8px;
+	padding: 48px 20px;
+	text-align: center;
+}
 
-.empty > .uat-icon { color: var(--faint); }
+.empty>.uat-icon {
+	color: var(--faint);
+}
 
-.empty p { max-width: 42ch; margin-bottom: 8px; color: var(--slate); }
+.empty p {
+	max-width: 42ch;
+	margin-bottom: 8px;
+	color: var(--slate);
+}
 </style>

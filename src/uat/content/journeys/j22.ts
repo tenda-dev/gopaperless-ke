@@ -9,9 +9,6 @@ import type { Journey } from '../../types'
 // Canonical J-22 — Ready. Covers the structured agreement intake flow for
 // Tuandikiane: open the details form, select an agreement template, provide
 // the required information, correct validation errors, and continue to review.
-// Maps to F-20 (WhatsApp-originated signing intake). Template content and
-// field definitions are supplied to the form and are not maintained here.
-// Owner: Nelson (SSO & Signing).
 export const j22: Journey = {
 	id: 'J-22',
 	slug: 'complete-a-structured-agreement-form',

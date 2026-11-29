@@ -5,7 +5,6 @@
 
 import type { Journey } from '../../types'
 
-// Canonical J-16 — FUTURE, not implemented. No executable content, no download.
 export const j16: Journey = {
 	id: 'J-16',
 	slug: 'invite-a-user-to-gopaperless',

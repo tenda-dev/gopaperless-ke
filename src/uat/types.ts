@@ -3,15 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-// Working ownership split (Part 4 of the audit reconciliation). Contacts are
-// deliberately unconfirmed; `shared` is for journeys/features that genuinely
-// cross Bruno's and Nelson's areas; `unconfirmed` is for owners not yet set.
 export type OwnerId = 'bruno' | 'nelson' | 'shared' | 'unconfirmed'
 export type TeamId = 'core-ux-billing' | 'sso-signing'
 export type FeatureId = `F-${number}`
 export type JourneyId = `J-${number}`
 
-/** ready = owner-reviewed; draft = has steps, unverified; planned = no executable content. */
+/** ready = owner-reviewed; draft = unverified; planned = no executable content. */
 export type JourneyStatus = 'ready' | 'draft' | 'planned'
 
 export const CATEGORIES = [
@@ -43,7 +40,7 @@ export interface Team {
 	id: TeamId
 	slug: string
 	name: string
-	/** Compact label for tight UI (segmented team filter). Not a replacement for name. */
+	/** Compact label used in UI filters. */
 	shortName: string
 	description: string
 	responsibilities: string[]
@@ -60,11 +57,11 @@ export interface Feature {
 	name: string
 	description: string
 	category: Category
-	/** Primary owner: the team responsible for the feature. */
+	/** Primary team responsible for the feature. */
 	teamId: TeamId
-	/** A second team the feature genuinely spans (e.g. shared ownership). Appears under both teams. */
+	/** Additional team responsible for shared feature ownership. */
 	sharedTeamId?: TeamId
-	/** Individual contributor, kept for the checklist's Feature Owner column and back-compat. */
+	/** Individual feature owner, used in the checklist's Feature Owner column. */
 	ownerId: OwnerId
 	status?: string
 }
@@ -76,8 +73,10 @@ export interface AssetRef {
 }
 
 /**
- * Optional and ordered. Text notes and links are also written into the step's
- * workbook cells (see lib/checklist.ts); screenshots are on-screen only.
+ * Optional annotations associated with a step.
+ * Their order is preserved when rendered.
+ * Text annotations and links are included in workbook exports;
+ * screenshots are displayed in the UAT Hub.
  */
 export type StepExtra =
 	| { kind: 'screenshot', asset: AssetRef }
@@ -88,7 +87,7 @@ export type StepExtra =
 	| { kind: 'troubleshooting', text: string }
 
 export interface Step {
-	/** Stable, assigned once and never renumbered. The Test ID is derived from it. */
+	/** Stable step identifier used to derive the Test ID. */
 	id: string
 	title: string
 	featureId?: FeatureId
@@ -106,7 +105,7 @@ export interface Scenario {
 
 export interface Journey {
 	id: JourneyId
-	/** Explicit, stable slug for shareable journey URLs. */
+	/** Stable slug used in shareable journey URLs. */
 	slug: string
 	name: string
 	category: Category
@@ -114,13 +113,9 @@ export interface Journey {
 	difficulty: 'easy' | 'medium' | 'advanced'
 	duration: string
 	recommended?: boolean
-	/**
-	 * Catalogue tier. 'core' marks one of the four foundational customer
-	 * journeys shown first, above the supporting and specialized journeys.
-	 * Absent means a supporting journey.
-	 */
+	/** Identifies a foundational customer journey displayed in the core section. */
 	tier?: 'core'
-	/** Order within the Core Customer Journeys section (1-based). */
+	/** Position within the Core Customer Journeys section (1-based). */
 	coreOrder?: number
 	purpose: string
 	scope: string
@@ -129,12 +124,8 @@ export interface Journey {
 	preparation: string[]
 	testData?: string[]
 	scenarios: Scenario[]
-	/** Extra coverage references. The effective set is derived from the steps plus these. */
+	/** Additional feature references beyond those assigned to individual steps. */
 	featureIds?: FeatureId[]
-	/**
-	 * Why a non-Ready journey is not executable (runtime-unverified,
-	 * deployment-unverified, future, unresolved, …). Preserves the reason the
-	 * status alone cannot carry. Never implies readiness.
-	 */
+	/** Explains why a journey is not yet executable. */
 	readinessNote?: string
 }

@@ -31,11 +31,24 @@ defineProps<{ status: JourneyStatus }>()
 </script>
 
 <style scoped>
-.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+}
 
-.status--ready { color: var(--go-text); }
+.status--ready {
+	color: var(--go-text);
+}
 
-.status--draft { color: var(--amber-text); }
+.status--draft {
+	color: var(--amber-text);
+}
 
-.status--planned { color: var(--slate); }
+.status--planned {
+	color: var(--slate);
+}
 </style>

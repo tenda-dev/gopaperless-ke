@@ -9,11 +9,7 @@ import type { Journey } from '../../types'
 // Canonical J-21 — Ready. Covers the signer-side flow for WhatsApp-originated
 // agreements (Tuandikiane) when the signer does not yet have a MIMI identity:
 // open the signing link, complete MIMI onboarding, return to the intended
-// agreement, and sign. Maps to F-20 (WhatsApp signing), F-11 (MIMI sign-up),
-// F-06 (certificate), and F-08 (signing), all Nelson's team.
-// Onboarding context recovery (PR #70) provides navigation continuity only;
-// it never grants signing authority or bypasses signer identity validation.
-// Owner: Nelson (SSO & Signing).
+// agreement, and sign.
 export const j21: Journey = {
 	id: 'J-21',
 	slug: 'join-mimi-and-sign-a-whatsapp-agreement',

@@ -17,9 +17,20 @@ defineProps<{ tone: 'tip' | 'warning' | 'checkpoint' | 'troubleshooting', text: 
 </script>
 
 <style scoped>
-.uat-callout + .uat-callout { margin-top: 8px; }
+.uat-callout+.uat-callout {
+	margin-top: 8px;
+}
 
-.uat-callout--troubleshooting { margin-bottom: 12px; padding: 10px 14px; border-radius: var(--r-control); background: var(--mist); }
+.uat-callout--troubleshooting {
+	margin-bottom: 12px;
+	padding: 10px 14px;
+	border-radius: var(--r-control);
+	background: var(--mist);
+}
 
-.uat-callout--checkpoint, .uat-callout--tip { margin-top: 3px; color: var(--slate); }
+.uat-callout--checkpoint,
+.uat-callout--tip {
+	margin-top: 3px;
+	color: var(--slate);
+}
 </style>

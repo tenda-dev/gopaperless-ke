@@ -5,7 +5,6 @@
 
 import type { Journey } from '../../types'
 
-// Canonical J-15 — FUTURE, not implemented. No executable content, no download.
 export const j15: Journey = {
 	id: 'J-15',
 	slug: 'account-management-account-linkage',

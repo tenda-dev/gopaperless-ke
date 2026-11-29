@@ -78,31 +78,84 @@ const coveredJourneys = computed(() => journeysForTeam(props.team.id))
 </script>
 
 <style scoped>
-.lede { margin: 0 0 4px; color: var(--slate); font-size: 14px; line-height: 1.5; }
+.lede {
+	margin: 0 0 4px;
+	color: var(--slate);
+	font-size: 14px;
+	line-height: 1.5;
+}
 
-section { margin-top: 22px; }
+section {
+	margin-top: 22px;
+}
 
-.uat-label { display: block; margin-bottom: 8px; }
+.uat-label {
+	display: block;
+	margin-bottom: 8px;
+}
 
-.people { margin: 0; padding: 0; list-style: none; font-size: 15px; font-weight: 600; }
+.people {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: 15px;
+	font-weight: 600;
+}
 
-.people li { padding: 2px 0; }
+.people li {
+	padding: 2px 0;
+}
 
-.bullets { margin: 0; padding-inline-start: 18px; }
+.bullets {
+	margin: 0;
+	padding-inline-start: 18px;
+}
 
-.bullets li { margin: 4px 0; color: var(--slate); font-size: 13.5px; line-height: 1.5; }
+.bullets li {
+	margin: 4px 0;
+	color: var(--slate);
+	font-size: 13.5px;
+	line-height: 1.5;
+}
 
-.links { margin: 0; padding: 0; list-style: none; }
+.links {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
 
-.links li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.links li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 7px 0;
+	border-top: 1px solid var(--line);
+	font-size: 14px;
+}
 
-.links li:first-child { border-top: 0; }
+.links li:first-child {
+	border-top: 0;
+}
 
-.links a { font-weight: 600; text-decoration: none; }
+.links a {
+	font-weight: 600;
+	text-decoration: none;
+}
 
-.links a:hover { color: var(--go-text); text-decoration: underline; text-underline-offset: 3px; }
+.links a:hover {
+	color: var(--go-text);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
 
-.foot { margin-top: 26px; }
+.foot {
+	margin-top: 26px;
+}
 
-.foot .uat-btn { display: inline-flex; align-items: center; gap: 6px; }
+.foot .uat-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
 </style>
