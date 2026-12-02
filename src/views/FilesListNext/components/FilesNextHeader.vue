@@ -54,6 +54,7 @@
 		<div class="files-next__header-actions">
 			<!-- Native status + modified-date filter dropdowns -->
 			<FilesNextFilters />
+			<FilesNextRequesterIdentityFilter :model-value="requestedAs" :loading="loading" @update:model-value="$emit('identity-change', $event)" />
 
 			<button type="button" class="files-next__ctl" :aria-label="t('libresign', 'Reload')"
 				:title="t('libresign', 'Reload')" :disabled="loading" @click="$emit('refresh')">
@@ -84,6 +85,7 @@ import {
 import { n, t } from '@nextcloud/l10n'
 
 import FilesNextFilters from './FilesNextFilters.vue'
+import FilesNextRequesterIdentityFilter from './FilesNextRequesterIdentityFilter.vue'
 
 defineOptions({ name: 'FilesNextHeader' })
 
@@ -94,6 +96,7 @@ defineProps<{
 	rowCount: number
 	canRequestSign: boolean
 	loading: boolean
+	requestedAs: string | null
 }>()
 
 defineEmits<{
@@ -104,6 +107,7 @@ defineEmits<{
 	(e: 'download'): void
 	(e: 'delete'): void
 	(e: 'clear'): void
+	(e: 'identity-change', value: string | null): void
 }>()
 </script>
 
