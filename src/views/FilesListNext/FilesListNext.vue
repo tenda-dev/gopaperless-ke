@@ -22,8 +22,8 @@
 
 		<!-- Header: title + count + controls (mobile select mode swaps in the selection bar) -->
 		<FilesNextHeader :is-mobile="isMobile" :select-mode="selectMode" :selected-count="selectedIds.size"
-			:row-count="rows.length" :can-request-sign="canRequestSign" :loading="filesStore.loading"
-			@refresh="refresh" @new="goNew" @exit-select="exitSelectMode" @view="viewSelected"
+			:row-count="rows.length" :can-request-sign="canRequestSign" :loading="filesStore.loading" :requested-as="filesStore.requestedAs"
+			@refresh="refresh" @identity-change="changeRequesterIdentity" @new="goNew" @exit-select="exitSelectMode" @view="viewSelected"
 			@download="bulkDownload" @delete="bulkDelete" @clear="clearSelection" />
 
 		<!-- Active filter chips -->
@@ -192,6 +192,14 @@ function onKeydown(e: KeyboardEvent) {
 	if (e.key === 'Escape' && selectMode.value) {
 		exitSelectMode()
 	}
+}
+
+async function changeRequesterIdentity(requestedAs: string | null) {
+	if (filesStore.requestedAs === requestedAs) return
+	filesStore.setRequesterIdentity(requestedAs)
+	clearSelection()
+	exitSelectMode()
+	await filesStore.updateAllFiles()
 }
 
 const { refresh, goNew } = usePagination({

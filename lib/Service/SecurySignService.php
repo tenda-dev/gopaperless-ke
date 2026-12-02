@@ -120,6 +120,32 @@ class SecurySignService {
 		return ['sub' => $claims['sub'], 'issuer' => $issuer, 'accessToken' => $token->getAccessToken()];
 	}
 
+	/**
+	 * Retrieve requester email identities from the OIDC UserInfo endpoint using
+	 * the access token already obtained through the current login.
+	 * @return array{email?: string, signa_emails?: list<string>}
+	 */
+	public function userInfo(): array {
+		$identity = $this->identity();
+		$url = rtrim($identity['issuer'], '/') . '/protocol/openid-connect/userinfo';
+		$response = $this->send('get', $url, [
+			'headers' => [
+				'Authorization' => 'Bearer ' . $identity['accessToken'],
+				'Accept' => 'application/json',
+			],
+		]);
+		$status = $response->getStatusCode();
+		if ($status !== 200) {
+			$this->logger->warning('SecurySign UserInfo request failed', ['status' => $status]);
+			throw new \RuntimeException('Could not retrieve SecurySign identity information.', 503);
+		}
+		$data = json_decode((string)$response->getBody(), true, 32, JSON_THROW_ON_ERROR);
+		if (!is_array($data)) {
+			throw new \RuntimeException('SecurySign returned invalid UserInfo data.', 503);
+		}
+		return $data;
+	}
+
 	public function request(string $path, bool $allowMissing = false, ?array $identity = null): ?array {
 		$identity ??= $this->identity();
 		$base = self::origin($this->config->getValueString(Application::APP_ID, 'securysign_url'));

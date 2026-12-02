@@ -173,6 +173,7 @@ import { FILE_STATUS } from '../constants.js'
  * 	uuid?: string | null
  * 	status?: number | null
  * 	signatureFlow?: SignatureFlowValue | null
+ * 	requestedAs?: string | null
  * }} SaveSignatureRequestOptions
  */
 
@@ -198,6 +199,7 @@ const _filesStore = defineStore('files', () => {
 	const canRequestSign = ref(loadState('libresign', 'can_request_sign', false))
 	const ordered = ref(/** @type {number[]} */([]))
 	const paginationNextUrl = ref('')
+	const requestedAs = ref(/** @type {string|null} */(null))
 	const loadedAll = ref(false)
 	const getStore = () => _filesStore()
 
@@ -1239,6 +1241,11 @@ const _filesStore = defineStore('files', () => {
 				params.set(key, value)
 			}
 		}
+		if (requestedAs.value) {
+			params.set('requested_as', requestedAs.value)
+		} else {
+			params.delete('requested_as')
+		}
 		params.set('details', requestDetails ? 'true' : 'false')
 		const filtersStore = useFiltersStore()
 		filtersStore.filterStatusArray.forEach(id => {
@@ -1287,6 +1294,10 @@ const _filesStore = defineStore('files', () => {
 		return files.value
 	}
 
+	function setRequesterIdentity(value) {
+		requestedAs.value = value || null
+	}
+
 	async function updateAllFiles() {
 		const store = getStore()
 		paginationNextUrl.value = null
@@ -1302,7 +1313,7 @@ const _filesStore = defineStore('files', () => {
 	 * @param {SaveSignatureRequestOptions} [payload]
 	 * @returns {Promise<SaveSignatureRequestResponse>}
 	 */
-	async function saveOrUpdateSignatureRequest({ visibleElements = [], signers = null, uuid = null, status = 0, signatureFlow = null } = {}) {
+	async function saveOrUpdateSignatureRequest({ visibleElements = [], signers = null, uuid = null, status = 0, signatureFlow = null, requestedAs = null } = {}) {
 		const store = getStore()
 		const entitlementStore = useEntitlementStore()
 		const sponsorshipWorkflowStore = useSponsorshipWorkflowStore()
@@ -1327,6 +1338,12 @@ const _filesStore = defineStore('files', () => {
 				status,
 				signatureFlow: flowValue,
 			},
+		}
+
+		// Only the explicit request submission carries requester identity.
+		// Draft autosaves and unrelated edits must not persist it.
+		if (status === 1 && requestedAs) {
+			config.data.requestedAs = requestedAs
 		}
 
 		if (uuid || selectedFile.uuid) {
@@ -1507,6 +1524,8 @@ const _filesStore = defineStore('files', () => {
 		upload,
 		getAllFiles,
 		updateAllFiles,
+		requestedAs,
+		setRequesterIdentity,
 		filesSorted,
 		saveOrUpdateSignatureRequest,
 		$reset,

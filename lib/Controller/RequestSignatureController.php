@@ -16,6 +16,7 @@ use OCA\Libresign\Middleware\Attribute\RequireManager;
 use OCA\Libresign\Service\File\FileListService;
 use OCA\Libresign\Service\FileService;
 use OCA\Libresign\Service\RequestSignatureService;
+use OCA\Libresign\Service\RequesterIdentityService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -49,6 +50,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		protected RequestSignatureService $requestSignatureService,
 		protected FileMapper $fileMapper,
 		protected LoggerInterface $logger,
+		protected RequesterIdentityService $requesterIdentityService,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -125,6 +127,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $callback = null,
 		?int $status = 1,
 		?string $signatureFlow = null,
+		?string $requestedAs = null,
 	): DataResponse {
 		try {
 			$user = $this->userSession->getUser();
@@ -137,7 +140,9 @@ class RequestSignatureController extends AEnvironmentAwareController {
 				$signers,
 				$status,
 				$callback,
-				$signatureFlow
+				$signatureFlow,
+				null,
+				$requestedAs
 			);
 		} catch (LibresignException $e) {
 			$payload = [
@@ -189,8 +194,9 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $callback = null,
 		?int $status = 1,
 		?string $signatureFlow = null,
+		?string $requestedAs = null,
 	): DataResponse {
-		return $this->request($signers, $name, $settings, $file, $files, $callback, $status, $signatureFlow);
+		return $this->request($signers, $name, $settings, $file, $files, $callback, $status, $signatureFlow, $requestedAs);
 	}
 
 	/**
@@ -227,6 +233,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $name = null,
 		array $settings = [],
 		array $files = [],
+		?string $requestedAs = null,
 	): DataResponse {
 		try {
 			$user = $this->userSession->getUser();
@@ -243,7 +250,8 @@ class RequestSignatureController extends AEnvironmentAwareController {
 					$status,
 					null,
 					$signatureFlow,
-					$visibleElements
+					$visibleElements,
+					$requestedAs
 				);
 			}
 
@@ -342,6 +350,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $callback,
 		?string $signatureFlow,
 		?array $visibleElements = null,
+		?string $requestedAs = null,
 	): DataResponse {
 		$isEnvelope = !empty($files);
 
@@ -351,6 +360,14 @@ class RequestSignatureController extends AEnvironmentAwareController {
 			throw new LibresignException($this->l10n->t('File or files parameter is required'));
 		}
 
+		if ($requestedAs !== null && $requestedAs !== '') {
+			if ($user === null || !$this->requesterIdentityService->ownsActiveIdentity($user->getUID(), $requestedAs)) {
+				throw new LibresignException($this->l10n->t('The selected requester identity is no longer available.'));
+			}
+		} else {
+			$requestedAs = null;
+		}
+
 		$data = [
 			'file' => $file,
 			'name' => $name,
@@ -358,6 +375,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 			'status' => $status,
 			'callback' => $callback,
 			'userManager' => $user,
+			'requestedAs' => $requestedAs,
 			'signatureFlow' => $signatureFlow,
 			'settings' => !empty($settings) ? $settings : ($file['settings'] ?? []),
 		];

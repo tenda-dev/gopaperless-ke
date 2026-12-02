@@ -94,6 +94,7 @@ class RequestSignatureService {
 				'userManager' => $data['userManager'],
 				'status' => FileStatus::DRAFT->value,
 				'settings' => $data['settings'],
+				'requestedAs' => $data['requestedAs'] ?? null,
 			];
 
 			if (isset($fileData['uploadedFile'])) {
@@ -121,6 +122,7 @@ class RequestSignatureService {
 			'status' => $data['status'] ?? FileStatus::DRAFT->value,
 			'visibleElements' => $data['visibleElements'] ?? [],
 			'signatureFlow' => $data['signatureFlow'] ?? null,
+			'requestedAs' => $data['requestedAs'] ?? null,
 		]);
 
 		return [
@@ -180,6 +182,10 @@ class RequestSignatureService {
 		try {
 			$envelopePath = $data['settings']['path'] ?? null;
 			$envelope = $this->envelopeService->createEnvelope($envelopeName, $userId, $filesCount, $envelopePath);
+			if (!empty($data['requestedAs'])) {
+				$envelope->setRequestedAs($data['requestedAs']);
+				$this->fileMapper->update($envelope);
+			}
 
 			$envelopeFolder = $this->envelopeService->getEnvelopeFolder($envelope);
 			$envelopeSettings = array_merge($data['settings'] ?? [], [
@@ -187,6 +193,7 @@ class RequestSignatureService {
 			]);
 
 			foreach ($data['files'] as $fileData) {
+				$fileData['requestedAs'] = $data['requestedAs'] ?? null;
 				$node = $this->processFileData($fileData, $userManager, $envelopeSettings);
 				$createdNodes[] = $node;
 
@@ -311,6 +318,7 @@ class RequestSignatureService {
 			'userManager' => $userManager,
 			'status' => FileStatus::DRAFT->value,
 			'settings' => $settings,
+			'requestedAs' => $fileData['requestedAs'] ?? null,
 		]);
 	}
 
@@ -339,6 +347,12 @@ class RequestSignatureService {
 			try {
 				$file = $this->fileMapper->getByNodeId($fileId);
 				$this->updateSignatureFlowIfAllowed($file, $data);
+				// Legacy file rows may predate requester identity context. Capture it
+				// when first supplied, but never overwrite an existing identity.
+				if ($file->getRequestedAs() === null && !empty($data['requestedAs'])) {
+					$file->setRequestedAs($data['requestedAs']);
+					$this->fileMapper->update($file);
+				}
 				return $this->fileStatusService->updateFileStatusIfUpgrade($file, $data['status'] ?? 0);
 			} catch (\Throwable) {
 			}
@@ -356,6 +370,9 @@ class RequestSignatureService {
 				$signRequestFile = $this->fileMapper->getById($signRequestFileId);
 				$file->setUserId($signRequestFile->getUserId());
 			}
+		}
+		if (isset($data['requestedAs']) && is_string($data['requestedAs']) && $data['requestedAs'] !== '') {
+			$file->setRequestedAs($data['requestedAs']);
 		}
 		$file->setUuid(UUIDUtil::getUUID());
 		$file->setCreatedAt(new \DateTime('now', new \DateTimeZone('UTC')));

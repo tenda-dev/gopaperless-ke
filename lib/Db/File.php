@@ -47,6 +47,8 @@ use OCP\DB\Types;
  * @method 'file'|'envelope' getNodeType()
  * @method void setParentFileId(?int $parentFileId)
  * @method ?int getParentFileId()
+ * @method void setRequestedAs(?string $requestedAs)
+ * @method ?string getRequestedAs()
  */
 class File extends Entity {
 	protected ?int $nodeId = null;
@@ -64,6 +66,7 @@ class File extends Entity {
 	protected int $docmdpLevel = 0;
 	protected string $nodeType = 'file';
 	protected ?int $parentFileId = null;
+	protected ?string $requestedAs = null;
 
 	public const MODIFICATION_UNCHECKED = 0;
 	public const MODIFICATION_UNMODIFIED = 1;
@@ -87,6 +90,7 @@ class File extends Entity {
 		$this->addType('docmdpLevel', Types::SMALLINT);
 		$this->addType('nodeType', Types::STRING);
 		$this->addType('parentFileId', Types::INTEGER);
+		$this->addType('requestedAs', Types::STRING);
 	}
 
 	public function isDeletedAccount(): bool {
