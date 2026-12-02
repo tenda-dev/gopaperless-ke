@@ -311,7 +311,7 @@ import WorkflowStepper    from './WorkflowStepper.vue'
 // ── Composables / stores ─────────────────────────────────────────────────────
 import { useWorkflowController } from '../../../composables/useWorkflowController'
 import { useFilesStore }         from '../../../store/files'
-import { fetchRequesterIdentities, type RequesterEmailIdentity } from '../../../services/requesterIdentity'
+import { useRequesterIdentities } from '../../../composables/useRequesterIdentities'
 import { FILE_STATUS }           from '../../../constants'
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -324,9 +324,12 @@ const props = withDefaults(defineProps<{
 	useModal: false,
 })
 
-const requesterIdentityOptions = ref<RequesterEmailIdentity[]>([])
-const selectedRequesterIdentity = ref<string | null>(null)
-const requesterIdentitiesLoading = ref(true)
+const {
+	identities: requesterIdentityOptions,
+	selectedIdentity: selectedRequesterIdentity,
+	loading: requesterIdentitiesLoading,
+	fetchIdentities,
+} = useRequesterIdentities()
 
 /* ── Controller (owns all side-effects, exposes state proxy) ─────────────────
  *
@@ -393,19 +396,8 @@ const {
 
 const isDraft = computed(() => state.file.value?.status === FILE_STATUS.DRAFT)
 
-onMounted(async () => {
-	try {
-		const identities = await fetchRequesterIdentities()
-		requesterIdentityOptions.value = identities
-		selectedRequesterIdentity.value = identities.find(identity => identity.type === 'PRIMARY')?.email
-			?? identities[0]?.email
-	} catch (error) {
-		// Identity loading is optional for existing workflows; the backend remains
-		// authoritative and the request can continue without requestedAs.
-		console.warn('Failed to load requester identities', error)
-	} finally {
-		requesterIdentitiesLoading.value = false
-	}
+onMounted(() => {
+	void fetchIdentities()
 })
 
 /* ── Store (needed for deleteSigner and identifyingSigner) ───────────────────
