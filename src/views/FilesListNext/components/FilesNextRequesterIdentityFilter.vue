@@ -13,16 +13,14 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import axios from '@nextcloud/axios'
-import { generateOcsUrl } from '@nextcloud/router'
+import { onMounted } from 'vue'
 import { t } from '@nextcloud/l10n'
 
+import { useRequesterIdentities } from '../../../composables/useRequesterIdentities'
 
-type RequesterIdentity = { email: string; normalizedEmail: string; type: string }
 const props = defineProps<{ modelValue: string | null; loading?: boolean }>()
 const emit = defineEmits<{ (e: 'update:modelValue', value: string | null): void }>()
-const identities = ref<RequesterIdentity[]>([])
+const { identities, fetchIdentities } = useRequesterIdentities()
 
 
 function onChange(event: Event) {
@@ -30,15 +28,8 @@ function onChange(event: Event) {
 	emit('update:modelValue', value || null)
 }
 
-onMounted(async () => {
-	try {
-		const response = await axios.get(generateOcsUrl('/apps/libresign/api/v1/requester-identities'))
-		const payload = response?.data?.ocs?.data ?? response?.data
-		identities.value = Array.isArray(payload?.identities) ? payload.identities : []
-	} catch (error) {
-		// Identity filtering is optional; keep My Documents usable if this API fails.
-		identities.value = []
-	}
+onMounted(() => {
+	void fetchIdentities()
 })
 </script>
 <style scoped>

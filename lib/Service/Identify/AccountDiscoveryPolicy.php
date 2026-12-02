@@ -13,7 +13,7 @@ use OCP\IGroupManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
-use OCA\Libresign\Db\RequesterEmailIdentityMapper;
+use OCA\Libresign\Service\Identify\Search\AssociatedRequesterEmailSearchAdapter;
 
 /**
  * Shared account-discovery and discoverability gate for the unified signer search.
@@ -40,7 +40,7 @@ class AccountDiscoveryPolicy {
 		private IGroupManager $groupManager,
 		private IUserSession $userSession,
 		private IUserManager $userManager,
-		private RequesterEmailIdentityMapper $requesterEmailIdentityMapper,
+		private AssociatedRequesterEmailSearchAdapter $associatedRequesterEmailSearchAdapter,
 	) {
 	}
 
@@ -74,17 +74,12 @@ class AccountDiscoveryPolicy {
 		// Associated requester emails are an exact email lookup path. They do not
 		// permit broad enumeration and must obey the same email full-match gate.
 		if ($gates['fullMatch'] && $gates['fullMatchEmail']) {
-			$normalizedEmail = mb_strtolower(trim($search), 'UTF-8');
-			foreach ($this->requesterEmailIdentityMapper->findActiveByNormalizedEmail($normalizedEmail) as $identity) {
-				$user = $this->userManager->get($identity->getUserId());
-				if ($user === null) {
-					continue;
-				}
+			foreach ($this->associatedRequesterEmailSearchAdapter->findAccountsByEmail($search) as $user) {
 				$uid = $user->getUID();
 				if (!isset($candidates[$uid])) {
-				$candidates[$uid] = ['user' => $user, 'viaEmail' => false, 'viaUid' => false];
-			}
-			$candidates[$uid]['viaEmail'] = true;
+					$candidates[$uid] = ['user' => $user, 'viaEmail' => false, 'viaUid' => false];
+				}
+				$candidates[$uid]['viaEmail'] = true;
 			}
 		}
 
@@ -125,14 +120,13 @@ class AccountDiscoveryPolicy {
 		if (!empty($byEmail)) {
 			$emailAccount = $byEmail[0];
 		}
-		$associatedIdentities = $this->requesterEmailIdentityMapper->findActiveByNormalizedEmail(mb_strtolower(trim($identifier), 'UTF-8'));
-		$associatedUserIds = array_values(array_unique(array_map(static fn ($identity): string => $identity->getUserId(), $associatedIdentities)));
-		$associatedExists = count($associatedUserIds) > 0;
+		$associatedResolution = $this->associatedRequesterEmailSearchAdapter->resolveUniqueAccountByEmail($identifier);
+		$associatedExists = $associatedResolution['exists'];
 		// Resolve only an unambiguous associated-email ownership mapping. The search
 		// plugin can display multiple discoverable accounts, but reconciliation of
 		// an external email row must not guess when the registry is ambiguous.
-		if ($emailAccount === null && count($associatedUserIds) === 1) {
-			$emailAccount = $this->userManager->get($associatedUserIds[0]);
+		if ($emailAccount === null && $associatedResolution['account'] !== null) {
+			$emailAccount = $associatedResolution['account'];
 		}
 		$uidAccount = $this->userManager->get(strtolower($identifier));
 
