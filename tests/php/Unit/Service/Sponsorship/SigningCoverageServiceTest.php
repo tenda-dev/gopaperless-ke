@@ -15,6 +15,7 @@ use OCA\Libresign\Db\EntitlementReservationMapper;
 use OCA\Libresign\Db\SignerSponsorship;
 use OCA\Libresign\Enum\SponsorshipType;
 use OCA\Libresign\Service\Entitlement\EntitlementService;
+use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\Sponsorship\SignerSponsorshipService;
 use OCA\Libresign\Service\Sponsorship\SigningCoverageService;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -25,6 +26,7 @@ final class SigningCoverageServiceTest extends \OCA\Libresign\Tests\Unit\TestCas
 	private EntitlementService&MockObject $entitlementService;
 	private EntitlementReservationMapper&MockObject $reservationMapper;
 	private EntitlementMapper&MockObject $entitlementMapper;
+	private RequesterIdentityService&MockObject $requesterIdentities;
 	private LoggerInterface&MockObject $logger;
 	private SigningCoverageService $service;
 
@@ -34,12 +36,14 @@ final class SigningCoverageServiceTest extends \OCA\Libresign\Tests\Unit\TestCas
 		$this->entitlementService = $this->createMock(EntitlementService::class);
 		$this->reservationMapper = $this->createMock(EntitlementReservationMapper::class);
 		$this->entitlementMapper = $this->createMock(EntitlementMapper::class);
+		$this->requesterIdentities = $this->createMock(RequesterIdentityService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->service = new SigningCoverageService(
 			$this->sponsorshipService,
 			$this->entitlementService,
 			$this->reservationMapper,
 			$this->entitlementMapper,
+			$this->requesterIdentities,
 			$this->logger,
 		);
 	}
@@ -118,6 +122,17 @@ final class SigningCoverageServiceTest extends \OCA\Libresign\Tests\Unit\TestCas
 		$this->assertTrue($dto->allowed);
 		$this->assertFalse($dto->sponsored);
 		$this->assertNull($dto->sponsorUserId);
+	}
+
+	public function testResolveSigningCoverageAllowsWorkModeWithoutACredit(): void {
+		$this->sponsorshipService->method('findSignRequestSponsorship')->willReturn(null);
+		$this->requesterIdentities->method('workAddress')->with('signer')->willReturn('jane@example.org');
+		$this->entitlementService->expects($this->never())->method('canUse');
+
+		$result = $this->service->resolveSigningCoverage(1, 'signer', 'SIGN_DOCUMENT');
+
+		$this->assertTrue($result->allowed);
+		$this->assertFalse($result->sponsored);
 	}
 
 	public function testResolveSigningCoverageDeniesWhenNoCoverage(): void {

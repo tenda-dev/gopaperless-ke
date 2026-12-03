@@ -14,6 +14,7 @@ use OCA\Libresign\Db\EntitlementMapper;
 use OCA\Libresign\Db\EntitlementReservationMapper;
 use OCA\Libresign\Enum\SponsorshipType;
 use OCA\Libresign\Service\Entitlement\EntitlementService;
+use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\Sponsorship\DTO\SigningCoverageResolutionDTO;
 use OCA\Libresign\Service\Sponsorship\DTO\SigningSponsorshipDTO;
 use Psr\Log\LoggerInterface;
@@ -47,6 +48,7 @@ final class SigningCoverageService {
 		private EntitlementService $entitlementService,
 		private EntitlementReservationMapper $entitlementReservationMapper,
 		private EntitlementMapper $entitlementMapper,
+		private RequesterIdentityService $requesterIdentities,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -126,6 +128,29 @@ final class SigningCoverageService {
 					);
 				}
 			}
+		}
+
+		/**
+		 * Work mode: a person signing as their work address isn't charged.
+		 * ponytail: the organisation is billed outside GoPaperless for now; this
+		 * log line is the record until organisations hold their own units.
+		 */
+		$workAddress = $this->requesterIdentities->workAddress($signerUserId);
+		if ($workAddress !== null) {
+			$this->logger->info(
+				'[SigningCoverageService] Signing covered by work mode; no credit needed.',
+				[
+					'signRequestId' => $signRequestId,
+					'signerUserId' => $signerUserId,
+					'organisationDomain' => substr(strrchr($workAddress, '@') ?: '', 1),
+					'productCode' => $productCode,
+				],
+			);
+			return new SigningCoverageResolutionDTO(
+				allowed: true,
+				sponsored: false,
+				sponsorUserId: null,
+			);
 		}
 
 		/**
