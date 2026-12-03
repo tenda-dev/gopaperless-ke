@@ -59,7 +59,7 @@
 			Top up
 		</button>
 
-		<NcDialog v-if="switcherOpen" :name="step === 'list' ? 'Switch profile' : 'Confirm it\'s you'" :size="step === 'list' ? 'small' : 'normal'" @update:open="close">
+		<NcDialog v-if="switcherOpen && !frameUrl" :name="step === 'list' ? 'Switch profile' : 'Confirm it\'s you'" size="small" @update:open="close">
 			<div class="profiles-body">
 			<template v-if="step === 'list'">
 				<p class="profiles-hint">Choose who you're working as. Documents and new signing requests follow this profile.</p>
@@ -92,21 +92,24 @@
 					Confirm it's you to work as <strong>{{ target }}</strong>.
 				</p>
 				<p v-if="step === 'starting'" class="profiles-wait">One moment…</p>
-				<iframe
-					v-if="frameUrl"
-					ref="frame"
-					class="profiles-frame"
-					:class="{ 'profiles-frame--busy': step === 'saving' }"
-					title="Secure Identity Verification"
-					:src="frameUrl"
-					allow="publickey-credentials-get *"
-					:style="{ height: `${frameHeight}px` }" />
-				<p v-if="step === 'saving'" class="profiles-wait">Switching…</p>
 				<p v-if="problem" class="profiles-problem" role="alert">{{ problem }}</p>
 				<button v-if="problem" type="button" class="profiles-back" @click="reset">Back to profiles</button>
 			</template>
 			</div>
 		</NcDialog>
+
+		<!-- SecurySign's frame on its own: it sizes itself (max 440 px wide) and brings its own Cancel. -->
+		<NcModal v-if="switcherOpen && frameUrl" size="small" :no-close="true" label-id="gp-sidv-title">
+			<iframe
+				id="gp-sidv-title"
+				ref="frame"
+				class="sidv-frame"
+				:class="{ 'sidv-frame--busy': step === 'saving' }"
+				title="Secure Identity Verification"
+				:src="frameUrl"
+				allow="publickey-credentials-get *"
+				:style="{ height: `${frameHeight}px`, width: `${frameWidth}px` }" />
+		</NcModal>
 
 		<CreditPurchaseFlow
 			v-if="showPurchaseFlow"
@@ -133,6 +136,7 @@ import { openSwitcher, setActiveProfile, switcherOpen, switchTarget, useRequeste
 import { confirmProfileSwitch, startProfileSwitch, type RequesterEmailIdentity } from '@/services/requesterIdentity'
 import { useFilesStore } from '@/store/files.js'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcModal from '@nextcloud/vue/components/NcModal'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { mdiBriefcase } from '@mdi/js'
 
@@ -164,7 +168,9 @@ const letter = (identity: RequesterEmailIdentity) => identity.email.charAt(0).to
 const step = ref<'list' | 'starting' | 'frame' | 'saving' | 'error'>('list')
 const target = ref('')
 const frameUrl = ref('')
-const frameHeight = ref(420)
+// The frame's own size, from SIDV_RESIZE; the spec's minimum until it reports.
+const frameHeight = ref(480)
+const frameWidth = ref(440)
 const problem = ref('')
 const frame = ref<HTMLIFrameElement | null>(null)
 
@@ -205,9 +211,10 @@ async function choose(address: string) {
 
 async function onFrameMessage(event: MessageEvent) {
 	if (!frameUrl.value || event.origin !== new URL(frameUrl.value).origin || event.source !== frame.value?.contentWindow) return
-	const message = (event.data ?? {}) as { type?: string; height?: number; signedIn?: boolean }
+	const message = (event.data ?? {}) as { type?: string; height?: number; width?: number; signedIn?: boolean }
 	if (message.type === 'SIDV_RESIZE' && typeof message.height === 'number') {
 		frameHeight.value = Math.ceil(message.height)
+		if (typeof message.width === 'number') frameWidth.value = Math.min(Math.ceil(message.width), window.innerWidth)
 	} else if (message.type === 'SIDV_CANCEL') {
 		reset()
 	} else if (message.type === 'SIDV_RESULT') {
@@ -632,11 +639,10 @@ onMounted(async () => {
 	font-size: 13px;
 }
 
-.profiles-frame {
+.sidv-frame {
 	display: block;
-	width: 100%;
+	max-width: 100vw;
 	border: 0;
-	border-radius: 12px;
 
 	&--busy { opacity: 0.4; pointer-events: none; }
 }
@@ -690,6 +696,15 @@ onMounted(async () => {
 </style>
 
 <style lang="scss">
+// The modal around SecurySign's frame is exactly the frame: no padding, no width of its own.
+.modal-container:has(.sidv-frame) {
+	width: auto !important;
+	max-width: 100vw;
+	padding: 0 !important;
+	border-radius: 16px;
+	overflow: hidden;
+}
+
 // Nextcloud core's header avatar: the other profile stacked behind, a green dot on the active one.
 #header #user-menu.gp-multi-profile {
 	position: relative;
