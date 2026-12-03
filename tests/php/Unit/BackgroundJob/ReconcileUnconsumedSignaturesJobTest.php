@@ -149,6 +149,7 @@ final class ReconcileUnconsumedSignaturesJobTest extends TestCase {
 			$this->createMock(EntitlementReservationMapper::class),
 			$this->createMock(EntitlementReservationService::class),
 			$this->mapper,
+			$this->createMock(\OCA\Libresign\Service\RequesterIdentityService::class),
 			$logger,
 		);
 

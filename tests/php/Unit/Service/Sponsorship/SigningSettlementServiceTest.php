@@ -21,6 +21,7 @@ use OCA\Libresign\Enum\SponsorshipType;
 use OCA\Libresign\Exception\InsufficientEntitlementException;
 use OCA\Libresign\Exception\StaleEntitlementException;
 use OCA\Libresign\Service\Entitlement\EntitlementReservationService;
+use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\Sponsorship\DTO\SigningSettlementContextDTO;
 use OCA\Libresign\Service\Sponsorship\SigningSettlementService;
 use OCA\Libresign\Service\Sponsorship\SigningSettlementValidationService;
@@ -35,6 +36,7 @@ final class SigningSettlementServiceTest extends \OCA\Libresign\Tests\Unit\TestC
 	private EntitlementReservationMapper&MockObject $reservationMapper;
 	private EntitlementReservationService&MockObject $reservationService;
 	private SignRequestMapper&MockObject $signRequestMapper;
+	private RequesterIdentityService&MockObject $requesterIdentities;
 	private LoggerInterface&MockObject $logger;
 	private SigningSettlementService $service;
 
@@ -46,6 +48,7 @@ final class SigningSettlementServiceTest extends \OCA\Libresign\Tests\Unit\TestC
 		$this->reservationMapper = $this->createMock(EntitlementReservationMapper::class);
 		$this->reservationService = $this->createMock(EntitlementReservationService::class);
 		$this->signRequestMapper = $this->createMock(SignRequestMapper::class);
+		$this->requesterIdentities = $this->createMock(RequesterIdentityService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->service = new SigningSettlementService(
 			$this->db,
@@ -54,8 +57,28 @@ final class SigningSettlementServiceTest extends \OCA\Libresign\Tests\Unit\TestC
 			$this->reservationMapper,
 			$this->reservationService,
 			$this->signRequestMapper,
+			$this->requesterIdentities,
 			$this->logger,
 		);
+	}
+
+	public function testSettleInWorkModeTakesNoCreditAndMarksTheRequestSettled(): void {
+		$this->requesterIdentities->method('workAddress')->with('signer')->willReturn('jane@example.org');
+		$signRequest = new SignRequest();
+		$signRequest->setId(1);
+		$this->signRequestMapper->method('getById')->with(1)->willReturn($signRequest);
+		$this->validationService->expects($this->never())->method('validateCommon');
+		$this->entitlementMapper->expects($this->never())->method('update');
+		$this->signRequestMapper->expects($this->once())->method('update')->with($signRequest);
+
+		$result = $this->service->settle(1, 'signer', 'SIGN_DOCUMENT', SettlementSource::SIGNED_EVENT_LISTENER);
+
+		$this->assertNull($result);
+		$metadata = $signRequest->getMetadata();
+		$this->assertTrue($metadata['entitlement_consumed']);
+		$this->assertNull($metadata['entitlementId']);
+		$this->assertSame('work_mode', $metadata['settlement_path']);
+		$this->assertSame('example.org', $metadata['organisation_domain']);
 	}
 
 	public function testSettleRequesterSponsoredConsumesReservedEntitlement(): void {
@@ -175,6 +198,7 @@ final class SigningSettlementServiceTest extends \OCA\Libresign\Tests\Unit\TestC
 				$this->reservationMapper,
 				$this->reservationService,
 				$this->signRequestMapper,
+				$this->createMock(RequesterIdentityService::class),
 				$this->logger,
 			);
 

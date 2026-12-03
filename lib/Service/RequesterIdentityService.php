@@ -8,13 +8,37 @@ declare(strict_types=1);
 namespace OCA\Libresign\Service;
 use OCA\Libresign\Db\RequesterEmailIdentity;
 use OCA\Libresign\Db\RequesterEmailIdentityMapper;
+use OCA\Libresign\AppInfo\Application;
+use OCP\IConfig;
 use OCP\IDBConnection;
 class RequesterIdentityService {
+	/** User value: the address the person works as, set only after a SecurySign identity check. */
+	public const ACTIVE_PROFILE = 'active_profile';
+
 	public function __construct(
 		private RequesterEmailIdentityMapper $mapper,
 		private SecurySignService $securySignService,
 		private IDBConnection $db,
+		private IConfig $config,
 	) {
+	}
+
+	/**
+	 * The work address the person is signing as, or null in personal mode. Work
+	 * mode is the profile they switched to after SecurySign's identity check, and
+	 * only while it is still one of their active work (ASSOCIATED) addresses.
+	 */
+	public function workAddress(string $userId): ?string {
+		$chosen = self::normalizeEmail($this->config->getUserValue($userId, Application::APP_ID, self::ACTIVE_PROFILE));
+		if ($chosen === '') {
+			return null;
+		}
+		foreach ($this->getForUser($userId) as $identity) {
+			if ($identity->getNormalizedEmail() === $chosen && $identity->getIdentityType() === 'ASSOCIATED') {
+				return $identity->getEmail();
+			}
+		}
+		return null;
 	}
 	/** Synchronizes a login snapshot; removed identities are invalidated, not deleted. */
 	public function synchronizeForUser(string $userId): void {
@@ -22,7 +46,8 @@ class RequesterIdentityService {
 			return;
 		}
 		$userInfo = $this->securySignService->userInfo();
-		$primaryRaw = (string)($userInfo['email'] ?? '');
+		// SecurySign's userinfo has no email claim; the address is in preferred_username.
+		$primaryRaw = (string)($userInfo['email'] ?? $userInfo['preferred_username'] ?? '');
 		$primaryEmail = self::normalizeEmail($primaryRaw);
 		if ($primaryEmail === '') {
 			throw new \RuntimeException('Securysign UserInfo did not include a primary email.');

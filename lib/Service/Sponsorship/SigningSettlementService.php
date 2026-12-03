@@ -22,6 +22,7 @@ use OCA\Libresign\Exception\EntitlementAlreadyConsumedException;
 use OCA\Libresign\Exception\InsufficientEntitlementException;
 use OCA\Libresign\Exception\StaleEntitlementException;
 use OCA\Libresign\Service\Entitlement\EntitlementReservationService;
+use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\Sponsorship\DTO\SigningSettlementContextDTO;
 use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
@@ -68,6 +69,7 @@ final class SigningSettlementService {
 		private EntitlementReservationMapper $reservationMapper,
 		private EntitlementReservationService $reservationService,
 		private SignRequestMapper $signRequestMapper,
+		private RequesterIdentityService $requesterIdentities,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -78,14 +80,22 @@ final class SigningSettlementService {
 	 * The validation pipeline determines the settlement path and enriches the
 	 * context with every entity required for settlement. This service only
 	 * performs transactional state transitions.
+	 *
+	 * Returns null for a signature in work mode, which takes no credit.
 	 */
 	public function settle(
 		int $signRequestId,
 		string $signerUserId,
 		string $productCode,
 		SettlementSource $source,
-	): Entitlement {
+	): ?Entitlement {
 		$excludedEntitlementIds = [];
+
+		$workAddress = $this->requesterIdentities->workAddress($signerUserId);
+		if ($workAddress !== null) {
+			$this->settleWorkMode($signRequestId, $signerUserId, $productCode, $workAddress, $source);
+			return null;
+		}
 
 		for ($attempt = 1; $attempt <= self::MAX_SELF_SPONSORED_ATTEMPTS; $attempt++) {
 			$this->db->beginTransaction();
@@ -280,6 +290,45 @@ final class SigningSettlementService {
 		$this->markEntitlementConsumed($context, 'self_sponsored', $source);
 
 		return $entitlement;
+	}
+
+	/**
+	 * Settles a work-mode signature without a credit. The sign request is still
+	 * marked settled, so reconciliation never charges it later, and the log line
+	 * records which organisation's domain it was for.
+	 */
+	private function settleWorkMode(
+		int $signRequestId,
+		string $signerUserId,
+		string $productCode,
+		string $workAddress,
+		SettlementSource $source,
+	): void {
+		$signRequest = $this->signRequestMapper->getById($signRequestId);
+		$metadata = $signRequest->getMetadata() ?? [];
+		if (($metadata['entitlement_consumed'] ?? false) === true) {
+			throw new EntitlementAlreadyConsumedException(sprintf('Sign request %d is already settled.', $signRequestId));
+		}
+		$domain = substr(strrchr($workAddress, '@') ?: '', 1);
+		$metadata['entitlement_consumed'] = true;
+		$metadata['productCode'] = $productCode;
+		$metadata['entitlementId'] = null;
+		$metadata['settlement_path'] = 'work_mode';
+		$metadata['organisation_domain'] = $domain;
+		$metadata['settlement_source'] ??= $source->value;
+		$signRequest->setMetadata($metadata);
+		$this->signRequestMapper->update($signRequest);
+
+		$this->logger->info(
+			self::LOG_PREFIX . ' Work-mode signature settled without a credit.',
+			[
+				'signRequestId' => $signRequestId,
+				'signerUserId' => $signerUserId,
+				'organisationDomain' => $domain,
+				'productCode' => $productCode,
+				'outcome' => 'work_mode',
+			],
+		);
 	}
 
 	/**

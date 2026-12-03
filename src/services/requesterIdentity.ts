@@ -18,19 +18,38 @@ export type RequesterEmailIdentity = {
 
 export type RequesterIdentitiesResponse = {
 	identities: RequesterEmailIdentity[]
+	/** The address the person works as, chosen after a SecurySign identity check; null means the primary. */
+	active: string | null
 }
 
 
 const BASE = '/apps/libresign/api/v1/requester-identities'
 
+type Ocs<T> = { ocs: { data: T } }
 
-/** Fetch the current active identities for the authenticated requester. */
-export async function fetchRequesterIdentities(): Promise<RequesterEmailIdentity[]> {
-	const { data } = await axios.get<RequesterIdentitiesResponse>(generateOcsUrl(BASE))
-	return Array.isArray(data?.identities) ? data.identities : []
+/** The person's active identities and the one they work as. OCS wraps the payload in ocs.data. */
+export async function fetchRequesterIdentities(): Promise<RequesterIdentitiesResponse> {
+	const { data } = await axios.get<Ocs<RequesterIdentitiesResponse>>(generateOcsUrl(BASE))
+	const identities = data?.ocs?.data?.identities
+	return { identities: Array.isArray(identities) ? identities : [], active: data?.ocs?.data?.active ?? null }
 }
 
+/** Start switching to `email`: the identity check frame for this person, or null. */
+export async function startProfileSwitch(email: string): Promise<{ frameUrl: string } | null> {
+	try {
+		const { data } = await axios.post<Ocs<{ frameUrl: string }>>(generateOcsUrl(`${BASE}/switch`), { email })
+		return { frameUrl: data.ocs.data.frameUrl }
+	} catch {
+		return null
+	}
+}
 
-export const requesterIdentityService = {
-	fetchRequesterIdentities,
+/** Finish the switch once the frame reports a sign-in; the server checks it itself. The new active address, or null. */
+export async function confirmProfileSwitch(): Promise<string | null> {
+	try {
+		const { data } = await axios.post<Ocs<{ active: string }>>(generateOcsUrl(`${BASE}/switch/confirm`))
+		return data.ocs.data.active
+	} catch {
+		return null
+	}
 }
