@@ -91,7 +91,11 @@ final class SigningSettlementService {
 	): ?Entitlement {
 		$excludedEntitlementIds = [];
 
-		$workAddress = $this->requesterIdentities->workAddress($signerUserId);
+		// A requester who already paid for this signature keeps paying: their reserved
+		// credit must be consumed, or it stays locked. Work mode covers the rest.
+		$workAddress = $this->reservationMapper->findActiveBySignRequestId($signRequestId) === null
+			? $this->requesterIdentities->workAddress($signerUserId)
+			: null;
 		if ($workAddress !== null) {
 			$this->settleWorkMode($signRequestId, $signerUserId, $productCode, $workAddress, $source);
 			return null;

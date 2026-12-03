@@ -81,6 +81,16 @@ final class SigningSettlementServiceTest extends \OCA\Libresign\Tests\Unit\TestC
 		$this->assertSame('example.org', $metadata['organisation_domain']);
 	}
 
+	public function testWorkModeDoesNotSkipARequesterWhoAlreadyPaid(): void {
+		$this->reservationMapper->method('findActiveBySignRequestId')->with(1)->willReturn(new EntitlementReservation());
+		$this->requesterIdentities->expects($this->never())->method('workAddress');
+		$this->validationService->expects($this->once())->method('validateCommon')
+			->willThrowException(new \RuntimeException('normal settlement path'));
+
+		$this->expectExceptionMessage('normal settlement path');
+		$this->service->settle(1, 'signer', 'SIGN_DOCUMENT', SettlementSource::SIGNED_EVENT_LISTENER);
+	}
+
 	public function testSettleRequesterSponsoredConsumesReservedEntitlement(): void {
 		$signRequest = new SignRequest();
 		$signRequest->setId(1);
