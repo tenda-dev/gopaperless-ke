@@ -6,11 +6,13 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 namespace OCA\Libresign\Service;
+
+use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Db\RequesterEmailIdentity;
 use OCA\Libresign\Db\RequesterEmailIdentityMapper;
-use OCA\Libresign\AppInfo\Application;
 use OCP\IConfig;
 use OCP\IDBConnection;
+
 class RequesterIdentityService {
 	/** User value: the address the person works as, set only after a SecurySign identity check. */
 	public const ACTIVE_PROFILE = 'active_profile';
@@ -104,7 +106,7 @@ class RequesterIdentityService {
 				$identity->setInvalidateAt(clone $now);
 				$identity->setUpdatedAt(clone $now);
 				$this->mapper->update($identity);
-				}
+			}
 			$this->db->commit();
 		} catch (\Throwable $e) {
 			$this->db->rollBack();
@@ -127,8 +129,8 @@ class RequesterIdentityService {
 		foreach ($this->getForUser($userId) as $identity) {
 			if ($identity->getNormalizedEmail() === $normalized) {
 				return true;
-				}
 			}
+		}
 		return false;
 	}
 	public static function normalizeEmail(string $email): string {

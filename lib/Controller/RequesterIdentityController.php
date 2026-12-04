@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Controller;
 
-
 use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\SecurySignService;

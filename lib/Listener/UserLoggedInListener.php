@@ -6,6 +6,7 @@ declare(strict_types=1);
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 namespace OCA\Libresign\Listener;
+
 use OCA\Libresign\Service\AccountService;
 use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\SecurySignService;
@@ -13,6 +14,7 @@ use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
 use OCP\User\Events\UserLoggedInEvent;
 use Psr\Log\LoggerInterface;
+
 /** @template-implements IEventListener<UserLoggedInEvent> */
 class UserLoggedInListener implements IEventListener {
 	public function __construct(

@@ -8,12 +8,12 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Service\Identify;
 
+use OCA\Libresign\Service\Identify\Search\AssociatedRequesterEmailSearchAdapter;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
-use OCA\Libresign\Service\Identify\Search\AssociatedRequesterEmailSearchAdapter;
 
 /**
  * Shared account-discovery and discoverability gate for the unified signer search.

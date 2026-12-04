@@ -22,7 +22,7 @@ class Version35000Date20261202005046 extends SimpleMigrationStep {
 	public function changeSchema(
 		IOutput $output,
 		Closure $schemaClosure,
-		array $options
+		array $options,
 	): ?ISchemaWrapper {
 		$schema = $schemaClosure();
 
