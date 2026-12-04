@@ -16,6 +16,7 @@ use OCA\Libresign\Helper\OnboardingRecoveryCookie;
 use OCA\Libresign\Service\IdentifyMethodService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
@@ -47,6 +48,7 @@ class OnboardingRecoveryController extends Controller {
 
 	#[PublicPage]
 	#[NoCSRFRequired]
+	#[AnonRateLimit(limit: 60, period: 60)]
 	#[FrontpageRoute(verb: 'GET', url: '/onboarding/start')]
 	public function start(string $uuid = ''): RedirectResponse {
 		$isUuid = preg_match(self::UUID_PATTERN, $uuid) === 1;

@@ -191,9 +191,11 @@ const paymentContext = usePaymentContextStore()
 const signerContext = useSignerContextStore()
 const userContextStore = useUserContextStore()
 
-// Keeps displayed entitlement state up to date through visibility-aware
-// polling and event-bus updates. This is simply a UI synchronization mechanism
-useEntitlementSync(DEFAULT_PRODUCT_CODE)
+// Keeps displayed entitlement state up to date through event-bus and
+// visibility-aware updates. Periodic polling is disabled here: credit changes
+// on the signing page are driven by the page's own actions (sign, top up),
+// which trigger explicit refreshes. This is simply a UI synchronization mechanism
+useEntitlementSync(DEFAULT_PRODUCT_CODE, { poll: false })
 
 // Admin toggle: when disabled, the "Buy just what you need" (one-time) option is
 // hidden so users are guided to signing credit packs instead. Defaults to true.
