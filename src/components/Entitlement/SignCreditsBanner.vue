@@ -191,9 +191,11 @@ const paymentContext = usePaymentContextStore()
 const signerContext = useSignerContextStore()
 const userContextStore = useUserContextStore()
 
-// Keeps displayed entitlement state up to date through visibility-aware
-// polling and event-bus updates. This is simply a UI synchronization mechanism
-useEntitlementSync(DEFAULT_PRODUCT_CODE)
+// Keeps displayed entitlement state up to date through event-bus and
+// visibility-aware updates. Periodic polling is disabled here: credit changes
+// on the signing page are driven by the page's own actions (sign, top up),
+// which trigger explicit refreshes. This is simply a UI synchronization mechanism
+useEntitlementSync(DEFAULT_PRODUCT_CODE, { poll: false })
 
 // Admin toggle: when disabled, the "Buy just what you need" (one-time) option is
 // hidden so users are guided to signing credit packs instead. Defaults to true.
@@ -244,8 +246,16 @@ const isSponsorshipLoading =
 		signerContext.signRequestId,
 	)
 
+// After the first successful load, background polls may toggle isLoading without
+// needing to re-show the skeleton. Sponsorship isn't polled by useEntitlementSync,
+// so its loading state only reflects the initial load.
+const lastSuccessfulLoadAt = entitlementStore.getLastSuccessfulLoadAt(
+	DEFAULT_PRODUCT_CODE,
+)
+
 const isInitialising = computed(() =>
-	isLoading.value || isSponsorshipLoading.value,
+	(isLoading.value && lastSuccessfulLoadAt.value === null)
+	|| isSponsorshipLoading.value,
 )
 
 onMounted(async () => {
