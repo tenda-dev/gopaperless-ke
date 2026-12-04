@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Service\Identify;
 
+use OCA\Libresign\Service\Identify\Search\AssociatedRequesterEmailSearchAdapter;
 use OCP\IAppConfig;
 use OCP\IGroupManager;
 use OCP\IUser;
@@ -39,6 +40,7 @@ class AccountDiscoveryPolicy {
 		private IGroupManager $groupManager,
 		private IUserSession $userSession,
 		private IUserManager $userManager,
+		private AssociatedRequesterEmailSearchAdapter $associatedRequesterEmailSearchAdapter,
 	) {
 	}
 
@@ -67,6 +69,18 @@ class AccountDiscoveryPolicy {
 				$candidates[$uid] = ['user' => $byUid, 'viaEmail' => false, 'viaUid' => false];
 			}
 			$candidates[$uid]['viaUid'] = true;
+		}
+
+		// Associated requester emails are an exact email lookup path. They do not
+		// permit broad enumeration and must obey the same email full-match gate.
+		if ($gates['fullMatch'] && $gates['fullMatchEmail']) {
+			foreach ($this->associatedRequesterEmailSearchAdapter->findAccountsByEmail($search) as $user) {
+				$uid = $user->getUID();
+				if (!isset($candidates[$uid])) {
+					$candidates[$uid] = ['user' => $user, 'viaEmail' => false, 'viaUid' => false];
+				}
+				$candidates[$uid]['viaEmail'] = true;
+			}
 		}
 
 		$resolved = [];
@@ -106,11 +120,20 @@ class AccountDiscoveryPolicy {
 		if (!empty($byEmail)) {
 			$emailAccount = $byEmail[0];
 		}
+		$associatedResolution = $this->associatedRequesterEmailSearchAdapter->resolveUniqueAccountByEmail($identifier);
+		$associatedExists = $associatedResolution['exists'];
+		// Resolve only an unambiguous associated-email ownership mapping. The search
+		// plugin can display multiple discoverable accounts, but reconciliation of
+		// an external email row must not guess when the registry is ambiguous.
+		if ($emailAccount === null && $associatedResolution['account'] !== null) {
+			$emailAccount = $associatedResolution['account'];
+		}
 		$uidAccount = $this->userManager->get(strtolower($identifier));
 
 		return [
 			'email' => [
 				'account' => $emailAccount,
+				'associatedExists' => $associatedExists,
 				'discoverable' => $emailAccount !== null
 					&& $this->isDiscoverable($emailAccount, true, false, $gates),
 			],

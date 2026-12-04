@@ -73,6 +73,25 @@
 					</NcNoteCard>
 				</div>
 
+				<!-- REQUESTER IDENTITY: only shown while the document is still a draft -->
+				<div
+					v-if="isDraft && requesterIdentityOptions.length > 1"
+					class="workflow-requester-identity">
+					<label for="workflow-requester-identity">{{ t('libresign', 'Request signatures as') }}</label>
+					<NcSelect
+						id="workflow-requester-identity"
+						:model-value="selectedRequesterIdentity"
+						:options="requesterIdentityOptions"
+						label="email"
+						:reduce="(option: { email: string }) => option.email"
+						:clearable="false"
+						@update:model-value="selectedRequesterIdentity = String($event)" />
+					<p class="workflow-requester-identity__hint">
+						{{ t('libresign', 'This identity will be recorded for this signing request.') }}
+					</p>
+				</div>
+
+
 				<!-- SIGNERS -->
 				<WorkflowSigners
 					v-if="state.signers.value.length > 0"
@@ -194,7 +213,7 @@
 
 				<NcButton
 					variant="primary"
-					:disabled="isRequestBusy"
+					:disabled="isRequestBusy || requesterIdentitiesLoading"
 					@click="confirmRequest">
 					<template #icon>
 						<NcLoadingIcon v-if="isRequestBusy" :size="20" />
@@ -260,7 +279,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
@@ -273,6 +292,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon   from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal         from '@nextcloud/vue/components/NcModal'
 import NcNoteCard      from '@nextcloud/vue/components/NcNoteCard'
+import NcSelect         from '@nextcloud/vue/components/NcSelect'
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 import EnvelopeFilesList  from '../EnvelopeFilesList.vue'
@@ -291,6 +311,7 @@ import WorkflowStepper    from './WorkflowStepper.vue'
 // ── Composables / stores ─────────────────────────────────────────────────────
 import { useWorkflowController } from '../../../composables/useWorkflowController'
 import { useFilesStore }         from '../../../store/files'
+import { useRequesterIdentities } from '../../../composables/useRequesterIdentities'
 import { FILE_STATUS }           from '../../../constants'
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -302,6 +323,13 @@ const props = withDefaults(defineProps<{
 }>(), {
 	useModal: false,
 })
+
+const {
+	identities: requesterIdentityOptions,
+	selectedIdentity: selectedRequesterIdentity,
+	loading: requesterIdentitiesLoading,
+	fetchIdentities,
+} = useRequesterIdentities()
 
 /* ── Controller (owns all side-effects, exposes state proxy) ─────────────────
  *
@@ -364,7 +392,13 @@ const {
 
 	// helpers
 	debouncedSave,
-} = useWorkflowController({ useModal: props.useModal })
+} = useWorkflowController({ useModal: props.useModal, requestedAs: selectedRequesterIdentity })
+
+const isDraft = computed(() => state.file.value?.status === FILE_STATUS.DRAFT)
+
+onMounted(() => {
+	void fetchIdentities()
+})
 
 /* ── Store (needed for deleteSigner and identifyingSigner) ───────────────────
  *
@@ -451,6 +485,19 @@ const noEnabledMethods = computed(() => enabledMethods.value.length === 0)
 </script>
 
 <style lang="scss" scoped>
+.workflow-requester-identity {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 12px 0;
+
+	&__hint {
+		margin: 0;
+		color: var(--color-text-maxcontrast);
+		font-size: 0.9em;
+	}
+}
+
 .workflow-request-signature-tab {
    /*
 	* Shared motion tokens for this tab and its child components. The reduced-
@@ -462,7 +509,6 @@ const noEnabledMethods = computed(() => enabledMethods.value.length === 0)
 	--gp-motion-base: 180ms;
 	--gp-motion-slow: 260ms;
 	--gp-ease: cubic-bezier(0.2, 0, 0, 1);
-
 	display: flex;
 	flex-direction: column;
 	gap: 24px;
@@ -574,7 +620,7 @@ const noEnabledMethods = computed(() => enabledMethods.value.length === 0)
 	}
 
 	:deep(aside) {
-		border-left: unset;
+		border-inline-start: unset;
 	}
 
 	:deep(.app-sidebar__close) {

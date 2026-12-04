@@ -120,6 +120,92 @@ class SecurySignService {
 		return ['sub' => $claims['sub'], 'issuer' => $issuer, 'accessToken' => $token->getAccessToken()];
 	}
 
+	/**
+	 * Retrieve requester email identities from the OIDC UserInfo endpoint using
+	 * the access token already obtained through the current login.
+	 * @return array{email?: string, signa_emails?: list<string>}
+	 */
+	public function userInfo(): array {
+		$identity = $this->identity();
+		$url = rtrim($identity['issuer'], '/') . '/protocol/openid-connect/userinfo';
+		$response = $this->send('get', $url, [
+			'headers' => [
+				'Authorization' => 'Bearer ' . $identity['accessToken'],
+				'Accept' => 'application/json',
+			],
+		]);
+		$status = $response->getStatusCode();
+		if ($status !== 200) {
+			$this->logger->warning('SecurySign UserInfo request failed', ['status' => $status]);
+			throw new \RuntimeException('Could not retrieve SecurySign identity information.', 503);
+		}
+		$data = json_decode((string)$response->getBody(), true, 32, JSON_THROW_ON_ERROR);
+		if (!is_array($data)) {
+			throw new \RuntimeException('SecurySign returned invalid UserInfo data.', 503);
+		}
+		return $data;
+	}
+
+	/**
+	 * SecurySign's identity check (SIDV): the request API's sign_in product with
+	 * options.sub, a one-time frame on securysign.com that only this person's
+	 * passkey passes. The frame must run on a page at $redirectUri's origin.
+	 *
+	 * @return array{id: string, frameUrl: string, sub: string}
+	 */
+	public function startIdentityCheck(string $redirectUri, string $state): array {
+		$sub = $this->identity()['sub'];
+		$response = $this->send('post', $this->signingOrigin() . '/api/v1/requests', [
+			'headers' => ['Authorization' => 'Bearer ' . $this->appToken('sign_in'), 'Content-Type' => 'application/json', 'Accept' => 'application/json'],
+			'body' => json_encode(['product' => 'sign_in', 'idempotency_key' => bin2hex(random_bytes(16)), 'options' => ['sub' => $sub, 'redirect_uri' => $redirectUri, 'state' => $state]]),
+		]);
+		$body = json_decode((string)$response->getBody(), true) ?: [];
+		$frameUrl = $body['action']['url'] ?? $body['action']['frame_url'] ?? null;
+		// The frame URL has a path and a #/ route, so compare scheme and host only.
+		$frame = is_string($frameUrl) ? parse_url($frameUrl) : false;
+		$frameOrigin = is_array($frame) ? ($frame['scheme'] ?? '') . '://' . ($frame['host'] ?? '') . (isset($frame['port']) ? ':' . $frame['port'] : '') : '';
+		if ($response->getStatusCode() >= 300 || !is_string($body['id'] ?? null) || !is_string($frameUrl)
+			|| $frameOrigin !== $this->signingOrigin()) {
+			$this->logger->error('SecurySign did not start an identity check', ['status' => $response->getStatusCode(), 'body' => substr((string)$response->getBody(), 0, 300)]);
+			throw new \RuntimeException('SecurySign could not start the identity check. Try again shortly.', 503);
+		}
+		return ['id' => $body['id'], 'frameUrl' => $frameUrl, 'sub' => $sub];
+	}
+
+	/** Whether SecurySign says $sub passed the identity check $id. */
+	public function identityCheckPassed(string $id, string $sub): bool {
+		$response = $this->send('get', $this->signingOrigin() . '/api/v1/requests/' . rawurlencode($id), [
+			'headers' => ['Authorization' => 'Bearer ' . $this->appToken('sign_in'), 'Accept' => 'application/json'],
+		]);
+		$body = json_decode((string)$response->getBody(), true) ?: [];
+		return $response->getStatusCode() === 200 && ($body['status'] ?? null) === 'completed'
+			&& ($body['result']['outcome'] ?? null) === 'signed_in' && ($body['result']['sub'] ?? null) === $sub;
+	}
+
+	/** GoPaperless's own token for the request API: client credentials of the SecurySign provider. */
+	private function appToken(string $scope): string {
+		$provider = $this->provider();
+		$secret = (string)$provider->getClientSecret();
+		try {
+			// user_oidc keeps the secret encrypted; an older row holds it in the clear.
+			$secret = $this->container->get(\OCP\Security\ICrypto::class)->decrypt($secret);
+		} catch (\Throwable) {
+		}
+		$issuer = (string)preg_replace('~/\.well-known/openid-configuration(\?.*)?$~', '', $provider->getDiscoveryEndpoint());
+		$response = $this->send('post', $issuer . '/protocol/openid-connect/token', [
+			'body' => http_build_query(['grant_type' => 'client_credentials', 'client_id' => $provider->getClientId(), 'client_secret' => $secret, 'scope' => $scope]),
+			'headers' => ['Content-Type' => 'application/x-www-form-urlencoded'],
+		]);
+		$body = json_decode((string)$response->getBody(), true) ?: [];
+		if (!is_string($body['access_token'] ?? null)) {
+			$this->logger->error('SecurySign refused GoPaperless an app token', ['scope' => $scope, 'status' => $response->getStatusCode(), 'error' => $body['error'] ?? null, 'description' => $body['error_description'] ?? null]);
+			throw new \RuntimeException(($body['error'] ?? '') === 'unauthorized_client'
+				? 'SecurySign hasn\'t turned on identity checks for GoPaperless yet, so profiles can\'t be switched.'
+				: 'SecurySign could not start the identity check. Try again shortly.', 503);
+		}
+		return $body['access_token'];
+	}
+
 	public function request(string $path, bool $allowMissing = false, ?array $identity = null): ?array {
 		$identity ??= $this->identity();
 		$base = self::origin($this->config->getValueString(Application::APP_ID, 'securysign_url'));

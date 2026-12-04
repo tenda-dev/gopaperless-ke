@@ -183,7 +183,8 @@ class SignerIdentityReconciler {
 		$emailPath = $resolution['email'];
 		$uidPath = $resolution['uid'];
 		$anyDiscoverable = $emailPath['discoverable'] || $uidPath['discoverable'];
-		$exists = $emailPath['account'] !== null || $uidPath['account'] !== null;
+		$exists = $emailPath['account'] !== null || $uidPath['account'] !== null
+			|| ($emailPath['associatedExists'] ?? false);
 
 		if ($anyDiscoverable) {
 			return $this->upgradeRows($emailPath, $uidPath, $email);

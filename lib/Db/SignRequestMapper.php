@@ -739,7 +739,8 @@ class SignRequestMapper extends CachedQBMapper {
 				'f.signature_flow',
 				'f.docmdp_level',
 				'f.node_type',
-				'f.parent_file_id'
+				'f.parent_file_id',
+				'f.requested_as'
 			)
 				->groupBy(
 					'f.id',
@@ -753,7 +754,8 @@ class SignRequestMapper extends CachedQBMapper {
 					'f.signature_flow',
 					'f.docmdp_level',
 					'f.node_type',
-					'f.parent_file_id'
+					'f.parent_file_id',
+					'f.requested_as'
 				);
 			// metadata is a json column, the right way is to use f.metadata::text
 			// when the database is PostgreSQL. The problem is that the command
@@ -781,6 +783,11 @@ class SignRequestMapper extends CachedQBMapper {
 			->andWhere($qb->expr()->isNull('id.id'));
 
 		if ($filter) {
+			if (isset($filter['requested_as']) && $filter['requested_as'] !== '') {
+				$qb->andWhere(
+					$qb->expr()->eq('f.requested_as', $qb->createNamedParameter($filter['requested_as']))
+				);
+			}
 			if (isset($filter['email']) && filter_var($filter['email'], FILTER_VALIDATE_EMAIL)) {
 				$or[] = $qb->expr()->andX(
 					$qb->expr()->eq('im.identifier_key', $qb->createNamedParameter(IdentifyMethodService::IDENTIFY_EMAIL)),

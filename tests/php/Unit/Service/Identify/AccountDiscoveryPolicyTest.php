@@ -63,7 +63,8 @@ class AccountDiscoveryPolicyTest extends TestCase {
 		$session = $this->createStub(IUserSession::class);
 		$session->method('getUser')->willReturn($requester);
 
-		return new AccountDiscoveryPolicy($appConfig, $groupManager, $session, $userManager);
+		return new AccountDiscoveryPolicy($appConfig, $groupManager, $session, $userManager,
+			$this->createStub(\OCA\Libresign\Service\Identify\Search\AssociatedRequesterEmailSearchAdapter::class), );
 	}
 
 	public function testResolveDiscoverableAccountViaEmail(): void {

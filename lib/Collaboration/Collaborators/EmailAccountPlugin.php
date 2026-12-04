@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Collaboration\Collaborators;
 
+use OCA\Libresign\Db\RequesterEmailIdentityMapper;
 use OCA\Libresign\Service\Identify\SignerSearchContext;
 use OCP\Collaboration\Collaborators\ISearchPlugin;
 use OCP\Collaboration\Collaborators\ISearchResult;
@@ -36,6 +37,7 @@ class EmailAccountPlugin implements ISearchPlugin {
 		private IUserSession $userSession,
 		private IUserManager $userManager,
 		private SignerSearchContext $searchContext,
+		private RequesterEmailIdentityMapper $requesterEmailIdentityMapper,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -119,6 +121,23 @@ class EmailAccountPlugin implements ISearchPlugin {
 				$candidates[$uid] = ['user' => $byUid, 'email' => false, 'uid' => false];
 			}
 			$candidates[$uid]['uid'] = true;
+		}
+
+		// Resolve exact associated Securysign emails to canonical accounts. This
+		// remains an email full-match lookup and is subject to the same group gate.
+		if ($fullMatchEmail) {
+			$normalizedEmail = mb_strtolower(trim($search), 'UTF-8');
+			foreach ($this->requesterEmailIdentityMapper->findActiveByNormalizedEmail($normalizedEmail) as $identity) {
+				$user = $this->userManager->get($identity->getUserId());
+				if ($user === null) {
+					continue;
+				}
+				$uid = $user->getUID();
+				if (!isset($candidates[$uid])) {
+					$candidates[$uid] = ['user' => $user, 'email' => false, 'uid' => false];
+				}
+				$candidates[$uid]['email'] = true;
+			}
 		}
 
 		$items = [];

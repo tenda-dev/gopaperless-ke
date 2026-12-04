@@ -20,6 +20,8 @@ use OCP\IUserSession;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once \dirname(__DIR__, 2) . '/Stub/SearchResultStub.php';
+
 /**
  * Pins AccountDiscoveryPolicy to the EmailAccountPlugin's discovery gate.
  *
@@ -82,6 +84,7 @@ class AccountDiscoveryPolicyParityTest extends TestCase {
 			$this->session(),
 			$this->userManager($target),
 			$this->context(),
+			$this->createStub(\OCA\Libresign\Db\RequesterEmailIdentityMapper::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
 		);
 		$searchResult = new SearchResult();
@@ -98,6 +101,7 @@ class AccountDiscoveryPolicyParityTest extends TestCase {
 			$this->groupManager($groups),
 			$this->session(),
 			$this->userManager($target),
+			$this->createStub(\OCA\Libresign\Service\Identify\Search\AssociatedRequesterEmailSearchAdapter::class),
 		);
 		$uids = [];
 		foreach ($policy->resolveCandidates(self::SEARCH) as $uid => $candidate) {

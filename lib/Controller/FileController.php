@@ -328,6 +328,7 @@ class FileController extends AEnvironmentAwareController {
 		?string $sortDirection = null,
 		?int $parentFileId = null,
 		bool $details = false,
+		?string $requested_as = null,
 	): DataResponse {
 		$filter = array_filter([
 			'signer_uuid' => $signer_uuid,
@@ -337,6 +338,7 @@ class FileController extends AEnvironmentAwareController {
 			'start' => $start,
 			'end' => $end,
 			'parentFileId' => $parentFileId,
+			'requested_as' => $requested_as,
 		], static fn ($var) => $var !== null);
 		$sort = [
 			'sortBy' => $sortBy,

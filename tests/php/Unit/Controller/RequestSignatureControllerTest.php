@@ -63,6 +63,7 @@ final class RequestSignatureControllerTest extends TestCase {
 			$this->requestSignatureService,
 			$this->fileMapper,
 			$this->logger,
+			$this->createMock(\OCA\Libresign\Service\RequesterIdentityService::class),
 		);
 	}
 
