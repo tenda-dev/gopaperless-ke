@@ -331,6 +331,13 @@ class RequestSignatureService {
 		if (!empty($data['uuid'])) {
 			$file = $this->fileMapper->getByUuid($data['uuid']);
 			$this->updateSignatureFlowIfAllowed($file, $data);
+			// Legacy file rows may predate requester identity context. Capture it
+			// when first supplied, but never overwrite an existing identity (same
+			// contract as the nodeId branch below).
+			if ($file->getRequestedAs() === null && !empty($data['requestedAs'])) {
+				$file->setRequestedAs($data['requestedAs']);
+				$this->fileMapper->update($file);
+			}
 			if (!empty($data['name'])) {
 				$file->setName($data['name']);
 				$this->fileService->update($file);

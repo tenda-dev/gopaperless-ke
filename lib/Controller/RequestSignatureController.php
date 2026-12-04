@@ -15,8 +15,8 @@ use OCA\Libresign\Helper\ValidateHelper;
 use OCA\Libresign\Middleware\Attribute\RequireManager;
 use OCA\Libresign\Service\File\FileListService;
 use OCA\Libresign\Service\FileService;
-use OCA\Libresign\Service\RequestSignatureService;
 use OCA\Libresign\Service\RequesterIdentityService;
+use OCA\Libresign\Service\RequestSignatureService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -255,6 +255,14 @@ class RequestSignatureController extends AEnvironmentAwareController {
 				);
 			}
 
+			if ($requestedAs !== null && $requestedAs !== '') {
+				if ($user === null || !$this->requesterIdentityService->ownsActiveIdentity($user->getUID(), $requestedAs)) {
+					throw new LibresignException($this->l10n->t('The selected requester identity is no longer available.'));
+				}
+			} else {
+				$requestedAs = null;
+			}
+
 			$data = [
 				'uuid' => $uuid,
 				'file' => $file,
@@ -265,6 +273,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 				'signatureFlow' => $signatureFlow,
 				'name' => $name,
 				'settings' => $settings,
+				'requestedAs' => $requestedAs,
 			];
 			$this->validateHelper->validateExistingFile($data);
 			$this->validateHelper->validateFileStatus($data);
