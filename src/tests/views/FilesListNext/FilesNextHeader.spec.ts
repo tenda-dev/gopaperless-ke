@@ -17,6 +17,7 @@ const defaultProps = {
 	rowCount: 3,
 	canRequestSign: true,
 	loading: false,
+	requestedAs: null as string | null,
 }
 
 function createWrapper(props: Partial<typeof defaultProps> = {}) {

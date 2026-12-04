@@ -83,7 +83,7 @@
 						:model-value="selectedRequesterIdentity"
 						:options="requesterIdentityOptions"
 						label="email"
-						:reduce="(option) => option.email"
+						:reduce="(option: { email: string }) => option.email"
 						:clearable="false"
 						@update:model-value="selectedRequesterIdentity = String($event)" />
 					<p class="workflow-requester-identity__hint">
@@ -509,7 +509,6 @@ const noEnabledMethods = computed(() => enabledMethods.value.length === 0)
 	--gp-motion-base: 180ms;
 	--gp-motion-slow: 260ms;
 	--gp-ease: cubic-bezier(0.2, 0, 0, 1);
-
 	display: flex;
 	flex-direction: column;
 	gap: 24px;
@@ -621,7 +620,7 @@ const noEnabledMethods = computed(() => enabledMethods.value.length === 0)
 	}
 
 	:deep(aside) {
-		border-left: unset;
+		border-inline-start: unset;
 	}
 
 	:deep(.app-sidebar__close) {

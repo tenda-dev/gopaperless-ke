@@ -337,7 +337,7 @@ async function handlePurchaseSuccess() {
 onMounted(async () => {
 	await userContext.initialise()
 	// The profile the server says the person works as also filters their documents.
-	void fetchIdentities().then(() => isWork.value && switched(email.value))
+	void fetchIdentities().then(() => { if (isWork.value) { void switched(email.value) } })
 	await entitlementStore.initialise(DEFAULT_PRODUCT_CODE)
 })
 </script>
@@ -614,8 +614,11 @@ onMounted(async () => {
 
 // Work is purple with a briefcase; personal is Tendaworld green.
 .credits-avatar.is-personal { background: #00c853; }
+
 .credits-avatar.is-work { background: #7c3aed; }
+
 .credits-avatar--behind.is-personal { background: #c8f5da; color: #00703a; }
+
 .credits-avatar--behind.is-work { background: #ede9fe; color: #6d28d9; }
 
 .credits-label--work { color: #6d28d9; font-weight: 500; }
