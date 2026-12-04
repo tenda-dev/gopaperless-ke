@@ -18,6 +18,7 @@ export default createAppConfig({
 	passkey: resolve('src/passkey.ts'),
 	'whatsapp-sign': resolve('src/whatsapp-sign.ts'),
 	tuandikiane: resolve('src/tuandikiane.ts'),
+	uat: resolve('src/uat.ts'),
 }, {
 	config: {
 		server: {
