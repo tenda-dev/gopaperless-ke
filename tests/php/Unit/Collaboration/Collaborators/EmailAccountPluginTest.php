@@ -18,8 +18,28 @@ use OCP\IUserManager;
 use OCP\IUserSession;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+require_once \dirname(__DIR__, 2) . '/Stub/SearchResultStub.php';
+
 class EmailAccountPluginTest extends TestCase {
 	private array $userGroups = [];
+
+	/**
+	 * This test is fully stubbed and touches no server resources, so skip the
+	 * server-bound fixtures of the base TestCase (mock web server, config
+	 * overwrite, database cleanup). This lets it run under the lightweight
+	 * unit bootstrap as well as the full Nextcloud test bootstrap.
+	 */
+	public static function setUpBeforeClass(): void {
+	}
+
+	public function setUp(): void {
+	}
+
+	public function tearDown(): void {
+	}
+
+	public static function tearDownAfterClass(): void {
+	}
 
 	#[DataProvider('providerSearchScenarios')]
 	public function testSearchRespectsEnumerationRules(
@@ -75,6 +95,7 @@ class EmailAccountPluginTest extends TestCase {
 			$userSession,
 			$userManager,
 			$context,
+			$this->createStub(\OCA\Libresign\Db\RequesterEmailIdentityMapper::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
 		);
 
@@ -196,6 +217,7 @@ class EmailAccountPluginTest extends TestCase {
 			$userSession,
 			$userManager,
 			$context,
+			$this->createStub(\OCA\Libresign\Db\RequesterEmailIdentityMapper::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
 		);
 
@@ -478,6 +500,7 @@ class EmailAccountPluginTest extends TestCase {
 			$userSession,
 			$userManager,
 			$context,
+			$this->createStub(\OCA\Libresign\Db\RequesterEmailIdentityMapper::class),
 			$this->createStub(\Psr\Log\LoggerInterface::class),
 		);
 
@@ -488,8 +511,39 @@ class EmailAccountPluginTest extends TestCase {
 		return [$items, $hasMore];
 	}
 
+	/**
+	 * In-memory IAppConfig double with the same contract the server-backed
+	 * AppConfigOverwrite gave this test: arrays seeded from $config are stored
+	 * as JSON strings, values written through setValueString/setValueArray are
+	 * visible to the plugin's getValueString/getValueArray reads.
+	 */
 	private function applyAppConfig(array $config): \OCP\IAppConfig {
-		$appConfig = $this->getMockAppConfigWithReset();
+		/** @var array<string, mixed> $values */
+		$values = [];
+		$appConfig = $this->createMock(\OCP\IAppConfig::class);
+		$appConfig->method('setValueString')->willReturnCallback(static function (string $app, string $key, $value) use (&$values): bool {
+			$values[$key] = (string)$value;
+			return true;
+		});
+		$appConfig->method('setValueArray')->willReturnCallback(static function (string $app, string $key, array $value) use (&$values): bool {
+			$values[$key] = $value;
+			return true;
+		});
+		$appConfig->method('getValueString')->willReturnCallback(static function (string $app, string $key, string $default = '') use (&$values): string {
+			$value = $values[$key] ?? $default;
+			return is_array($value) ? json_encode($value) : (string)$value;
+		});
+		$appConfig->method('getValueArray')->willReturnCallback(static function (string $app, string $key, array $default = []) use (&$values): array {
+			$value = $values[$key] ?? null;
+			if (is_array($value)) {
+				return $value;
+			}
+			if (is_string($value)) {
+				$decoded = json_decode($value, true);
+				return is_array($decoded) ? $decoded : $default;
+			}
+			return $default;
+		});
 		foreach ($config as $key => $value) {
 			if (is_array($value)) {
 				$value = json_encode($value);

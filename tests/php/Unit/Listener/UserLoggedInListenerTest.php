@@ -25,9 +25,13 @@ class UserLoggedInListenerTest extends TestCase {
 
 	protected function setUp(): void {
 		$this->accountService = $this->createMock(AccountService::class);
+		$this->requesterIdentityService = $this->createMock(\OCA\Libresign\Service\RequesterIdentityService::class);
+		$this->securySignService = $this->createMock(\OCA\Libresign\Service\SecurySignService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->listener = new UserLoggedInListener(
 			$this->accountService,
+			$this->requesterIdentityService,
+			$this->securySignService,
 			$this->logger,
 		);
 	}
