@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Tests\Unit\Helper;
 
-use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Helper\OnboardingRecoveryCookie;
 use OCA\Libresign\Service\Encryption\OnboardingContextEncryptionService;
 use OCP\IAppConfig;

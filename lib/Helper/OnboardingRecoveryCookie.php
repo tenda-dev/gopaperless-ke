@@ -71,7 +71,7 @@ class OnboardingRecoveryCookie {
 	/**
 	 * @param ?int $now Seconds since epoch, provided to make expiry tests deterministic.
 	 * @return ?array{uuid: string, email: string} The recovered context, or null if
-	 *         the cookie is invalid, tampered with, or expired.
+	 *                                             the cookie is invalid, tampered with, or expired.
 	 */
 	public function verify(?string $raw, ?int $now = null): ?array {
 		if ($raw === null || $raw === '' || strlen($raw) > self::MAX_LENGTH) {
