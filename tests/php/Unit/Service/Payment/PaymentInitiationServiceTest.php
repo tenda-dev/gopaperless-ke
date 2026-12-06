@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Libresign\Tests\Unit\Service\Payment;
 
 use OCA\Libresign\Db\Payment;
+use OCA\Libresign\Db\Product;
 use OCA\Libresign\Enum\PaymentCapability;
 use OCA\Libresign\Enum\PaymentFlowMode;
 use OCA\Libresign\Enum\PaymentMethod;
@@ -19,8 +20,10 @@ use OCA\Libresign\Enum\ResolutionConfidence;
 use OCA\Libresign\Service\Payment\CardService;
 use OCA\Libresign\Service\Payment\DTO\AutoChargeDTO;
 use OCA\Libresign\Service\Payment\DTO\ExistingPaymentResultDTO;
+use OCA\Libresign\Service\Payment\DTO\FxEngineResultDTO;
 use OCA\Libresign\Service\Payment\DTO\MnoRoutingResultDTO;
 use OCA\Libresign\Service\Payment\DTO\PaymentMetadataDTO;
+use OCA\Libresign\Service\Payment\DTO\PricingDTO;
 use OCA\Libresign\Service\Payment\DTO\ProviderPayloadDTO;
 use OCA\Libresign\Service\Payment\DTO\SelectedMnoDTO;
 use OCA\Libresign\Service\Payment\DTO\SelectionDTO;
@@ -36,7 +39,8 @@ use OCA\Libresign\Service\Payment\PaymentRepository;
 use OCA\Libresign\Service\Payment\PaymentResponseFactory;
 use OCA\Libresign\Service\Payment\PaymentRoutingService;
 use OCA\Libresign\Service\Payment\ProviderAmountNormaliser;
-use OCA\Libresign\Service\ProductService;
+use OCA\Libresign\Service\Pricing\PricingParityService;
+use OCA\Libresign\Service\Product\ProductService;
 use OCA\Libresign\Tests\Unit\TestCase;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -55,6 +59,10 @@ final class PaymentInitiationServiceTest extends TestCase {
 	private PaymentLifecycleService&MockObject $lifecycleService;
 	private PaymentRoutingService&MockObject $routingService;
 	private LoggerInterface&MockObject $logger;
+	private PaymentFactory&MockObject $paymentFactory;
+	private ProductService&MockObject $productService;
+	private FxEngineService&MockObject $fxEngineService;
+	private PricingParityService&MockObject $pricingParity;
 	private PaymentInitiationService $service;
 
 	public function setUp(): void {
@@ -64,18 +72,23 @@ final class PaymentInitiationServiceTest extends TestCase {
 		$this->lifecycleService = $this->createMock(PaymentLifecycleService::class);
 		$this->routingService = $this->createMock(PaymentRoutingService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->paymentFactory = $this->createMock(PaymentFactory::class);
+		$this->productService = $this->createMock(ProductService::class);
+		$this->fxEngineService = $this->createMock(FxEngineService::class);
+		$this->pricingParity = $this->createMock(PricingParityService::class);
 
 		$this->service = new PaymentInitiationService(
 			$this->paymentRepository,
-			$this->createMock(PaymentFactory::class),
+			$this->paymentFactory,
 			$this->responseFactory,
 			$this->lifecycleService,
 			$this->createMock(MobileMoneyService::class),
 			$this->createMock(CardService::class),
 			$this->routingService,
-			$this->createMock(FxEngineService::class),
+			$this->fxEngineService,
 			$this->createMock(ProviderAmountNormaliser::class),
-			$this->createMock(ProductService::class),
+			$this->productService,
+			$this->pricingParity,
 			$this->createMock(PaymentDateTimeHelper::class),
 			$this->logger,
 		);
@@ -188,5 +201,106 @@ final class PaymentInitiationServiceTest extends TestCase {
 
 		self::assertSame($expected, $result);
 		self::assertNull($pending->getProviderMetadataObject()->getSponsorshipWorkflowFileUuid());
+	}
+
+	/**
+	 * Drive startPayment() to the point where the Payment is created and return
+	 * what the factory was asked to persist. The factory throws a sentinel so
+	 * nothing after the charge terms is exercised.
+	 *
+	 * @return array{amountMinor: int, unitAmount: int, uses: int, currency: string, pricing: ?PricingDTO, fxAmount: int}
+	 */
+	private function chargeTermsFor(?PricingDTO $pricing, bool $authoritative): array {
+		$this->routingService->method('resolveCard')->willReturn($this->cardRoute());
+		$this->paymentRepository->method('findLatestPendingCreditPurchaseByUserId')->willReturn(null);
+		$this->paymentRepository->method('findByAttemptId')->willReturn(null);
+		$this->productService->method('getDefaultByCode')->willReturn($this->product(8000, 2));
+		$this->pricingParity->method('resolveLegacyPurchase')->willReturn($pricing);
+		$this->pricingParity->method('isEngineAuthoritative')->willReturn($authoritative);
+
+		$fxAmount = null;
+		$this->fxEngineService->method('identityResult')->willReturnCallback(
+			function (int $amount) use (&$fxAmount): FxEngineResultDTO {
+				$fxAmount = $amount;
+				return new FxEngineResultDTO($amount, 'KES', 1.0, 'identity', new \DateTimeImmutable('2026-12-06T10:00:00+00:00'));
+			},
+		);
+
+		$captured = null;
+		$this->paymentFactory->method('createPayment')->willReturnCallback(
+			function (...$args) use (&$captured): never {
+				$captured = $args;
+				throw new \RuntimeException('stop after createPayment');
+			},
+		);
+
+		$dto = $this->genericCardCreditPurchaseDto();
+		$dto->quantity = 3;
+		$dto->paymentAttemptId = 'attempt-test';
+
+		try {
+			$this->service->startPayment($dto);
+			self::fail('createPayment should have been reached');
+		} catch (\RuntimeException $e) {
+			self::assertSame('stop after createPayment', $e->getMessage());
+		}
+
+		return [
+			'amountMinor' => $captured[3],
+			'unitAmount' => $captured[4],
+			'uses' => $captured[5],
+			'currency' => $captured[6],
+			'pricing' => $captured[9] ?? null,
+			'fxAmount' => $fxAmount,
+		];
+	}
+
+	public function testLegacyNumbersStayTheChargeWhileTheEngineIsNotAuthoritative(): void {
+		// A deliberately different engine result proves it is not what is charged.
+		$engine = $this->pricing(finalAmount: 99999, uses: 99);
+
+		$terms = $this->chargeTermsFor($engine, false);
+
+		self::assertSame(24000, $terms['amountMinor']);
+		self::assertSame(8000, $terms['unitAmount']);
+		self::assertSame(6, $terms['uses']);
+		self::assertSame('KES', $terms['currency']);
+		self::assertSame(24000, $terms['fxAmount'], 'FX must be fed the legacy amount');
+		self::assertSame($engine, $terms['pricing'], 'the snapshot source is still handed to the factory');
+	}
+
+	public function testDivergedParityLeavesLegacyChargeAndNoSnapshotSource(): void {
+		$terms = $this->chargeTermsFor(null, false);
+
+		self::assertSame([24000, 8000, 6], [$terms['amountMinor'], $terms['unitAmount'], $terms['uses']]);
+		self::assertNull($terms['pricing']);
+	}
+
+	public function testAuthoritativeEngineSuppliesTheChargeTerms(): void {
+		$engine = $this->pricing(finalAmount: 21600, uses: 6, discount: 2400);
+
+		$terms = $this->chargeTermsFor($engine, true);
+
+		self::assertSame(21600, $terms['amountMinor']);
+		self::assertSame(21600, $terms['fxAmount']);
+		self::assertSame(6, $terms['uses']);
+		self::assertSame($engine, $terms['pricing']);
+	}
+
+	private function product(int $amount, int $uses): Product {
+		$product = new Product();
+		$product->setCode('SIGN_CREDIT');
+		$product->setAmount($amount);
+		$product->setCurrency('KES');
+		$product->setUses($uses);
+		return $product;
+	}
+
+	private function pricing(int $finalAmount, int $uses, int $discount = 0): PricingDTO {
+		return new PricingDTO(
+			null, null, null, null, null, 'SIGN_CREDIT', 3,
+			8000, $finalAmount + $discount, $discount, $finalAmount, 'KES',
+			'', '', '', '', $discount, '', $uses, new \DateTimeImmutable('2026-12-06T10:00:00+00:00'),
+		);
 	}
 }

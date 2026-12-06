@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Service\Pricing;
 
+use OCA\Libresign\Db\Product;
 use OCA\Libresign\Service\Product\ProductService;
 use RuntimeException;
 
@@ -22,8 +23,13 @@ class ImplicitOfferResolver {
 	}
 
 	public function resolve(string $productCode): ImplicitOffer {
-		$product = $this->productService->getDefaultByCode($productCode);
+		return $this->fromProduct($this->productService->getDefaultByCode($productCode));
+	}
 
+	/**
+	 * For callers that already hold the Product, so it is not loaded twice.
+	 */
+	public function fromProduct(Product $product): ImplicitOffer {
 		// Same guard and message as the inline calculation this replaces.
 		if ($product->getUses() <= 0) {
 			throw new RuntimeException('Invalid product configuration');

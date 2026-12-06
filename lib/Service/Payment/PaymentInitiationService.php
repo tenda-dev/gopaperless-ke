@@ -27,6 +27,7 @@ use OCA\Libresign\Service\Payment\DTO\SelectionDTO;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentDTO;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentResultDTO;
 use OCA\Libresign\Service\Payment\DTO\SuggestedMnoDTO;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\Product\ProductService;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
@@ -50,6 +51,7 @@ class PaymentInitiationService {
 		private FxEngineService $fxEngineService,
 		private ProviderAmountNormaliser $providerAmountNormaliser,
 		private ProductService $productService,
+		private PricingParityService $pricingParity,
 		private PaymentDateTimeHelper $dateTimeHelper,
 		private LoggerInterface $logger,
 	) {
@@ -391,6 +393,24 @@ class PaymentInitiationService {
 			throw new RuntimeException('Invalid product configuration');
 		}
 
+		// The legacy numbers above remain the charging authority unless the
+		// engine has been explicitly made authoritative. The parity check
+		// records any divergence and supplies the commercial snapshot.
+		$pricing = $this->pricingParity->resolveLegacyPurchase(
+			$product,
+			$quantity,
+			$amountMinor,
+			$unitAmount,
+			$uses,
+			$currency,
+		);
+		if ($pricing !== null && $this->pricingParity->isEngineAuthoritative()) {
+			$amountMinor = $pricing->finalAmount;
+			$unitAmount = $pricing->unitAmount;
+			$uses = $pricing->resolvedBenefitUses;
+			$currency = $pricing->currency;
+		}
+
 		$targetCurrency = match (true) {
 			$route->preferredProvider === PaymentProvider::DARAJA => 'KES',
 			$route->capability === PaymentCapability::CARD => null,
@@ -416,6 +436,7 @@ class PaymentInitiationService {
 			currency: $currency,
 			e164: $e164,
 			paymentAttemptId: $paymentAttemptId,
+			pricing: $pricing,
 		);
 
 		$normalisedAmount = $this->providerAmountNormaliser->normalise(
