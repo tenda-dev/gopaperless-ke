@@ -11,7 +11,7 @@
 			<span class="pay-skel" style="width: 150px; height: 13px;"></span>
 			<span class="pay-skel" style="width: 72px; height: 22px;"></span>
 		</div>
-		<div v-else-if="product && displayAmount" class="pay-summary">
+		<div v-else-if="displayAmount" class="pay-summary">
 			<div class="pay-summary__left">
 				<div class="pay-summary__doc">
 					<span class="pay-summary__ico">
@@ -257,10 +257,11 @@ import { usePaymentRecovery } from '@/payment/usePaymentRecovery'
 import { usePaymentRouting } from '@/payment/usePaymentRouting'
 import type { ProductPricing } from '@/composables/useProductPricing'
 import { useUserContextStore } from '@/store/userContext.ts'
-import type { Product } from '@/payment/product.ts'
 import { usePaymentPhoneResolution } from '@/payment/usePaymentPhoneResolution'
 import { useMnoDetection } from '@/payment/useMnoDetection'
 import { usePaymentDisplay } from '@/payment/usePaymentDisplay'
+import { useQuote } from '@/payment/useQuote'
+import { usePaymentContextStore } from '@/store/paymentContext'
 import { usePaymentSession } from '@/payment/usePaymentSession'
 import { logoFor, canonicalMno } from '@/payment/mnoLogo'
 
@@ -273,6 +274,8 @@ const props = defineProps<{
 	quantity: number
 	productCode: string
 	pricing: ProductPricing
+	/** Offer purchases only. Absent for the legacy product flow. */
+	offerCode?: string
 	initialPayment?: HydratedPayment | null
 	presentation: PaymentPresentation
 }>()
@@ -303,7 +306,6 @@ const phoneFocused = ref(false)
 const phoneInputRef = ref<HTMLInputElement | null>(null)
 const phoneInput = ref('')
 const resolution = ref<ReturnType<typeof resolvePhone> | null>(null)
-const product = ref<Product | null>(null)
 const user = ref<any>(null)
 const isLoadingData = ref(true)
 const hasEmittedSuccess = ref(false)
@@ -408,9 +410,30 @@ const {
 	canEditProvider,
 })
 
+/**
+ * Backend quote for the current intent: the single source of every amount
+ * shown. Re-quotes when the quantity, method or (valid) phone changes.
+ */
+const paymentContextStore = usePaymentContextStore()
+const quoteState = useQuote({
+	debounceMs: 400,
+	intent: () => ({
+		...(props.offerCode ? { offerCode: props.offerCode } : { productCode: props.productCode }),
+		quantity: props.quantity,
+		paymentMethod: selectedMethod.value,
+		phoneNumber: selectedMethod.value === 'mobile' && resolution.value?.isValid
+			? resolution.value.e164
+			: undefined,
+	}),
+})
+watch(quoteState.quote, (next) => paymentContextStore.setQuote(next), { immediate: true })
+
+// The backend rejected the price we showed (QUOTE_CHANGED / QUOTE_EXPIRED):
+// fetch a fresh quote; the customer confirms again.
+watch(() => payment.quoteInvalidations.value, () => quoteState.refresh())
+
 const { displayAmount, paymentDisplayLabel } = usePaymentDisplay({
-	product,
-	quantity: computed(() => props.quantity),
+	quote: quoteState.quote,
 	mobilePaymentContext,
 	paymentPurpose: payment.paymentPurpose,
 })
@@ -525,6 +548,8 @@ const focusClass = computed(() => {
  * introducing a second source of truth.
  */
 const sessionContext = {
+	get offerCode() { return props.offerCode },
+	get quoteToken() { return quoteState.quoteToken.value ?? undefined },
 	get signUuid() { return props.signUuid },
 	get signRequestId() { return props.signRequestId },
 	get sponsorshipWorkflowFileUuid() { return props.sponsorshipWorkflowFileUuid },
@@ -594,7 +619,6 @@ onMounted(async () => {
 	try {
 		const { uid, emailAddress, phoneNumber } = useUserContextStore()
 		user.value = { uid, emailAddress, phoneNumber }
-		product.value = props.pricing.product.value
 
 		if (props.initialPayment) {
 			applyHydratedPayment(props.initialPayment)

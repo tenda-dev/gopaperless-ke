@@ -67,6 +67,8 @@ import { notifyInfo } from '@/services/toast'
 import { useProductPricing } from '@/composables/useProductPricing';
 import { emitAppEvent } from '@/events/appEvents'
 import { DEFAULT_SIGN_PRODUCT_CODE } from '@/constants/product'
+import { usePaymentContextStore } from '@/store/paymentContext'
+import type { QuoteResponse } from '@/payment/quote'
 
 type CreditPurchaseStep =
 	| 'quantity'
@@ -87,6 +89,8 @@ const props = defineProps<{
 
 	presentation: PaymentPresentation
 }>()
+
+const paymentContext = usePaymentContextStore()
 
 const step = ref<CreditPurchaseStep>(
 	props.allowQuantitySelection
@@ -176,9 +180,13 @@ const isQuantityLocked = computed(
 )
 
 function handleQuantitySelected(
-	payload: { quantity: number }
+	payload: { quantity: number, quote?: QuoteResponse }
 ) {
 	quantity.value = payload.quantity
+
+	if (payload.quote) {
+		paymentContext.setQuote(payload.quote)
+	}
 
 	step.value = 'payment'
 }

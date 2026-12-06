@@ -402,6 +402,16 @@ export function usePaymentSession({
 	 *   This is the DPO mobile_direct path — STK push is Daraja-only
 	 *   and handled in Phase 1 via shouldStartPolling.
 	 */
+	/**
+	 * Offer identity + quote token for the start payload. Empty for the legacy
+	 * product flow, which stays token-free.
+	 */
+	function offerFields() {
+		return sessionContext.offerCode
+			? { offerCode: sessionContext.offerCode, quoteToken: sessionContext.quoteToken ?? null }
+			: {}
+	}
+
 	async function initiateSession() {
 		const resolvedPhone = resolution.value
 
@@ -431,6 +441,7 @@ export function usePaymentSession({
 				userEmail:     user.value.emailAddress,
 				purpose:       payment.paymentPurpose.value!,
 				quantity,
+				...offerFields(),
 			})
 
 			/**
@@ -619,6 +630,7 @@ export function usePaymentSession({
 				returnUrl:     payment.buildPaymentReturnUrl(),
 				sponsorshipWorkflowFileUuid: sessionContext.sponsorshipWorkflowFileUuid,
 				quantity:      sessionContext.quantity,
+				...offerFields(),
 				purpose:       payment.paymentPurpose.value ?? 'sign_request',
 				signRequestId: sessionContext.signRequestId,
 				signUuid:      effectiveSignUuid.value ?? undefined,
@@ -658,6 +670,7 @@ export function usePaymentSession({
 					userId:        user.value.uid,
 					productCode:   sessionContext.productCode,
 					quantity:      sessionContext.quantity,
+					...offerFields(),
 					purpose:       payment.paymentPurpose.value ?? 'sign_request',
 					redirectUrl,
 					returnUrl,

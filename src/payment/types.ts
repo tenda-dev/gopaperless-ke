@@ -238,6 +238,16 @@ export interface StartPaymentPayload {
 	paymentMethod?: PaymentMethod
 
 	quantity?: number
+
+	/**
+	 * Offer identity. Presence selects the Offer flow, which requires
+	 * `quoteToken`; a productCode-only request is the legacy, token-free flow.
+	 */
+	offerId?: number | null
+	offerCode?: string | null
+
+	/** Opaque token from /payment/quote. Echoed back, never interpreted. */
+	quoteToken?: string | null
 }
 
 export interface PaymentPresentation {
@@ -254,4 +264,8 @@ export interface PaymentSessionContext {
 	productCode: string
 	quantity: number
 	purpose: PaymentPurpose
+	/** Offer purchases only; absent for the legacy product flow. */
+	offerCode?: string
+	/** Current quote token; read live so a re-quote is picked up. */
+	quoteToken?: string
 }
