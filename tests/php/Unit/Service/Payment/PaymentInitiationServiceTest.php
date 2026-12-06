@@ -10,6 +10,7 @@ namespace OCA\Libresign\Tests\Unit\Service\Payment;
 
 use OCA\Libresign\Db\Payment;
 use OCA\Libresign\Db\Product;
+use OCA\Libresign\Enum\Offer\OfferType;
 use OCA\Libresign\Enum\PaymentCapability;
 use OCA\Libresign\Enum\PaymentFlowMode;
 use OCA\Libresign\Enum\PaymentMethod;
@@ -17,6 +18,7 @@ use OCA\Libresign\Enum\PaymentProvider;
 use OCA\Libresign\Enum\PaymentPurpose;
 use OCA\Libresign\Enum\PaymentStatus;
 use OCA\Libresign\Enum\ResolutionConfidence;
+use OCA\Libresign\Exception\Quote\QuoteChangedException;
 use OCA\Libresign\Service\Payment\CardService;
 use OCA\Libresign\Service\Payment\DTO\AutoChargeDTO;
 use OCA\Libresign\Service\Payment\DTO\ExistingPaymentResultDTO;
@@ -39,9 +41,13 @@ use OCA\Libresign\Service\Payment\PaymentRepository;
 use OCA\Libresign\Service\Payment\PaymentResponseFactory;
 use OCA\Libresign\Service\Payment\PaymentRoutingService;
 use OCA\Libresign\Service\Payment\ProviderAmountNormaliser;
+use OCA\Libresign\Service\Pricing\OfferPurchase;
 use OCA\Libresign\Service\Pricing\PricingParityService;
+use OCA\Libresign\Service\Pricing\QuoteEnforcementService;
+use OCA\Libresign\Service\Pricing\QuoteTokenPayload;
 use OCA\Libresign\Service\Product\ProductService;
 use OCA\Libresign\Tests\Unit\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 
@@ -63,6 +69,7 @@ final class PaymentInitiationServiceTest extends TestCase {
 	private ProductService&MockObject $productService;
 	private FxEngineService&MockObject $fxEngineService;
 	private PricingParityService&MockObject $pricingParity;
+	private QuoteEnforcementService&MockObject $quoteEnforcement;
 	private PaymentInitiationService $service;
 
 	public function setUp(): void {
@@ -76,6 +83,7 @@ final class PaymentInitiationServiceTest extends TestCase {
 		$this->productService = $this->createMock(ProductService::class);
 		$this->fxEngineService = $this->createMock(FxEngineService::class);
 		$this->pricingParity = $this->createMock(PricingParityService::class);
+		$this->quoteEnforcement = $this->createMock(QuoteEnforcementService::class);
 
 		$this->service = new PaymentInitiationService(
 			$this->paymentRepository,
@@ -89,6 +97,7 @@ final class PaymentInitiationServiceTest extends TestCase {
 			$this->createMock(ProviderAmountNormaliser::class),
 			$this->productService,
 			$this->pricingParity,
+			$this->quoteEnforcement,
 			$this->createMock(PaymentDateTimeHelper::class),
 			$this->logger,
 		);
@@ -285,6 +294,134 @@ final class PaymentInitiationServiceTest extends TestCase {
 		self::assertSame(21600, $terms['fxAmount']);
 		self::assertSame(6, $terms['uses']);
 		self::assertSame($engine, $terms['pricing']);
+	}
+
+	private function offerPricing(): PricingDTO {
+		return new PricingDTO(
+			7, 101, 'PACK_50', 1, OfferType::FIXED, 'SIGN_CREDIT', 50,
+			8000, 400000, 40000, 360000, 'KES',
+			'', '', '', '', 40000, '', 150, new \DateTimeImmutable('2026-12-06T10:00:00+00:00'),
+		);
+	}
+
+	private function offerPurchase(): OfferPurchase {
+		return new OfferPurchase(
+			$this->offerPricing(),
+			new QuoteTokenPayload(101, 50, 400000, 40000, 360000, 'KES', null, null, 150, '2026-12-06T10:00:00+00:00', 1796000120),
+		);
+	}
+
+	private function offerDto(): StartPaymentDTO {
+		$dto = $this->genericCardCreditPurchaseDto();
+		$dto->productCode = '';
+		$dto->quantity = 50;
+		$dto->offerId = 7;
+		$dto->quoteToken = 'token';
+		$dto->paymentAttemptId = 'attempt-offer';
+		return $dto;
+	}
+
+	public function testAnOfferPurchaseChargesTheReResolvedOfferTerms(): void {
+		$this->quoteEnforcement->expects($this->once())->method('authorise')->willReturn($this->offerPurchase());
+		$this->routingService->method('resolveCard')->willReturn($this->cardRoute());
+		$this->paymentRepository->method('findLatestPendingCreditPurchaseByUserId')->with('user-1', 'SIGN_CREDIT')->willReturn(null);
+		$this->paymentRepository->method('findByAttemptId')->willReturn(null);
+		$this->fxEngineService->method('identityResult')->with(360000)
+			->willReturn(new FxEngineResultDTO(360000, 'KES', 1.0, 'identity', new \DateTimeImmutable('2026-12-06T10:00:00+00:00')));
+
+		// No legacy calculation or parity check exists for an Offer purchase.
+		$this->productService->expects($this->never())->method('getDefaultByCode');
+		$this->pricingParity->expects($this->never())->method('resolveLegacyPurchase');
+		$this->quoteEnforcement->expects($this->once())->method('assertRouteUnchanged');
+
+		$captured = null;
+		$this->paymentFactory->method('createPayment')->willReturnCallback(
+			function (...$args) use (&$captured): never {
+				$captured = $args;
+				throw new \RuntimeException('stop after createPayment');
+			},
+		);
+
+		$dto = $this->offerDto();
+		try {
+			$this->service->startPayment($dto);
+			self::fail('createPayment should have been reached');
+		} catch (\RuntimeException $e) {
+			self::assertSame('stop after createPayment', $e->getMessage());
+		}
+
+		self::assertSame('SIGN_CREDIT', $dto->productCode, 'the product comes from the Offer, not the client');
+		self::assertSame([360000, 8000, 150, 'KES'], [$captured[3], $captured[4], $captured[5], $captured[6]]);
+		self::assertEquals($this->offerPricing(), $captured[9]);
+	}
+
+	public function testAStaleOrChangedQuoteStopsBeforeRoutingOrAnyPayment(): void {
+		$this->quoteEnforcement->method('authorise')->willThrowException(new QuoteChangedException('The offer terms have changed'));
+		$this->routingService->expects($this->never())->method('resolveCard');
+		$this->paymentFactory->expects($this->never())->method('createPayment');
+		$this->paymentRepository->expects($this->never())->method('findLatestPendingCreditPurchaseByUserId');
+
+		$this->expectException(QuoteChangedException::class);
+		$this->service->startPayment($this->offerDto());
+	}
+
+	public function testALegacyPurchaseNeverTouchesQuoteEnforcement(): void {
+		$this->quoteEnforcement->expects($this->never())->method('authorise');
+		$this->quoteEnforcement->expects($this->never())->method('assertRouteUnchanged');
+
+		$this->chargeTermsFor(null, false);
+	}
+
+	#[DataProvider('pendingPaymentsThatMustNotBeReused')]
+	public function testPendingPaymentsWithOtherCommercialTermsAreExpiredNotReused(bool $offerRequest, ?int $pendingVersion, int $pendingQuantity): void {
+		$pending = $this->pendingCardCreditPurchaseWithPointer('file-A');
+		$pending->setOfferVersionId($pendingVersion);
+		$pending->setQuantity($pendingQuantity);
+
+		$this->quoteEnforcement->method('authorise')->willReturn($this->offerPurchase());
+		$this->routingService->method('resolveCard')->willReturn($this->cardRoute());
+		$this->paymentRepository->method('findLatestPendingCreditPurchaseByUserId')->willReturn($pending);
+		$this->paymentRepository->method('findByAttemptId')->willReturn(null);
+		$this->lifecycleService->method('hasPaymentExpired')->willReturn(false);
+		$this->productService->method('getDefaultByCode')->willReturn($this->product(8000, 2));
+		$this->pricingParity->method('resolveLegacyPurchase')->willReturn(null);
+		$this->fxEngineService->method('identityResult')->willReturn(new FxEngineResultDTO(1, 'KES', 1.0, 'identity', new \DateTimeImmutable()));
+		$this->paymentFactory->method('createPayment')->willThrowException(new \RuntimeException('stop after createPayment'));
+
+		$this->lifecycleService->expects($this->atLeastOnce())->method('expirePayment')->with($pending);
+		$this->responseFactory->expects($this->never())->method('buildExistingPaymentResponse');
+
+		$dto = $offerRequest ? $this->offerDto() : $this->genericCardCreditPurchaseDto();
+		$dto->paymentAttemptId = 'attempt-x';
+		$this->expectExceptionMessage('stop after createPayment');
+		$this->service->startPayment($dto);
+	}
+
+	public static function pendingPaymentsThatMustNotBeReused(): array {
+		return [
+			'legacy pending, offer requested' => [true, null, 50],
+			'offer pending, legacy requested' => [false, 101, 50],
+			'other offer version pending' => [true, 100, 50],
+			'same offer version, other quantity' => [true, 101, 49],
+		];
+	}
+
+	public function testAPendingPaymentForTheSameOfferTermsIsStillReused(): void {
+		$pending = $this->pendingCardCreditPurchaseWithPointer('file-A');
+		$pending->setOfferVersionId(101);
+		$pending->setQuantity(50);
+
+		$this->quoteEnforcement->method('authorise')->willReturn($this->offerPurchase());
+		$this->routingService->method('resolveCard')->willReturn($this->cardRoute());
+		$this->paymentRepository->method('findLatestPendingCreditPurchaseByUserId')->willReturn($pending);
+		$this->lifecycleService->method('hasPaymentExpired')->willReturn(false);
+		$this->lifecycleService->method('isPendingStaleForRetry')->willReturn(false);
+		$this->lifecycleService->expects($this->never())->method('expirePayment');
+
+		$expected = $this->createMock(ExistingPaymentResultDTO::class);
+		$this->responseFactory->expects($this->once())->method('buildExistingPaymentResponse')->willReturn($expected);
+
+		self::assertSame($expected, $this->service->startPayment($this->offerDto()));
 	}
 
 	private function product(int $amount, int $uses): Product {

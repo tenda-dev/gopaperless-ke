@@ -264,4 +264,90 @@ final class PaymentControllerTest extends TestCase {
 			autoCharge: new AutoChargeDTO(enabled: true),
 		);
 	}
+
+	private function startWith(?string $productCode, ?int $offerId = null, ?string $quoteToken = null): \OCP\AppFramework\Http\DataResponse {
+		return $this->controller->start(
+			userEmail: 'u@example.com',
+			signUuid: null,
+			signRequestId: null,
+			userId: 'user1',
+			redirectUrl: null,
+			productCode: $productCode,
+			paymentAttemptId: null,
+			provider: null,
+			phoneNumber: null,
+			callbackUrl: null,
+			paymentMethod: 'card',
+			purpose: 'credit_purchase',
+			quantity: 50,
+			returnUrl: null,
+			offerId: $offerId,
+			quoteToken: $quoteToken,
+		);
+	}
+
+	public function testStartMapsQuoteOutcomesToTheirCodeAndStatus(): void {
+		$this->givenAuthenticatedUser('user1');
+
+		foreach ([
+			[new \OCA\Libresign\Exception\Quote\QuoteChangedException('The offer terms have changed'), Http::STATUS_CONFLICT, 'QUOTE_CHANGED'],
+			[new \OCA\Libresign\Exception\Quote\QuoteExpiredException('Quote has expired'), 410, 'QUOTE_EXPIRED'],
+			[new \OCA\Libresign\Exception\Quote\OfferUnavailableException('This offer is not available'), Http::STATUS_CONFLICT, 'OFFER_UNAVAILABLE'],
+		] as [$exception, $status, $code]) {
+			$controller = $this->controllerFailingWith($exception);
+
+			$response = $controller->start(
+				userEmail: 'u@example.com', signUuid: null, signRequestId: null, userId: 'user1', redirectUrl: null,
+				productCode: null, paymentAttemptId: null, provider: null, phoneNumber: null, callbackUrl: null,
+				paymentMethod: 'card', purpose: 'credit_purchase', quantity: 50, returnUrl: null, offerId: 7,
+			);
+
+			self::assertSame($status, $response->getStatus());
+			self::assertSame(['success' => false, 'code' => $code, 'error' => $exception->getMessage()], $response->getData());
+		}
+	}
+
+	private function controllerFailingWith(\Throwable $exception): PaymentController {
+		$service = $this->createMock(PaymentService::class);
+		$service->method('startPayment')->willThrowException($exception);
+
+		return new PaymentController(
+			request: $this->request,
+			paymentService: $service,
+			logger: $this->logger,
+			userSession: $this->userSession,
+			signRequestMapper: $this->signRequestMapper,
+			appConfig: $this->appConfig,
+			groupManager: $this->groupManager,
+			l10n: $this->l10n,
+		);
+	}
+
+	public function testStartHandsTheOfferIdentityAndTokenToThePaymentService(): void {
+		$this->givenAuthenticatedUser('user1');
+		$captured = null;
+		$this->paymentService->method('startPayment')->willReturnCallback(function ($dto) use (&$captured): never {
+			$captured = $dto;
+			throw new \RuntimeException('stop');
+		});
+
+		$this->startWith(null, offerId: 7, quoteToken: 'signed.token');
+
+		self::assertSame([7, 'signed.token', ''], [$captured->offerId, $captured->quoteToken, $captured->productCode]);
+		self::assertTrue($captured->hasOfferIdentity());
+	}
+
+	public function testALegacyStartCarriesNoOfferIdentity(): void {
+		$this->givenAuthenticatedUser('user1');
+		$captured = null;
+		$this->paymentService->method('startPayment')->willReturnCallback(function ($dto) use (&$captured): never {
+			$captured = $dto;
+			throw new \RuntimeException('stop');
+		});
+
+		$this->startWith('SIGN_CREDIT', quoteToken: 'ignored-for-legacy');
+
+		self::assertFalse($captured->hasOfferIdentity());
+		self::assertSame('SIGN_CREDIT', $captured->productCode);
+	}
 }

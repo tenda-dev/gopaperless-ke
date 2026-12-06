@@ -14,6 +14,7 @@ use OCA\Libresign\Db\SignRequestMapper;
 use OCA\Libresign\Enum\PaymentMethod;
 use OCA\Libresign\Enum\PaymentProvider;
 use OCA\Libresign\Enum\PaymentPurpose;
+use OCA\Libresign\Exception\Quote\QuoteException;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentDTO;
 use OCA\Libresign\Service\Payment\PaymentService;
 use OCP\AppFramework\Http;
@@ -73,7 +74,7 @@ class PaymentController extends AEnvironmentAwareController {
 		?int $signRequestId,
 		string $userId,
 		?string $redirectUrl,
-		string $productCode,
+		?string $productCode,
 		?string $paymentAttemptId,
 		?string $provider,
 		?string $phoneNumber,
@@ -83,6 +84,10 @@ class PaymentController extends AEnvironmentAwareController {
 		?int $quantity,
 		?string $returnUrl,
 		?string $sponsorshipWorkflowFileUuid = null,
+		?int $offerId = null,
+		?string $offerCode = null,
+		?int $offerVersionId = null,
+		?string $quoteToken = null,
 	): DataResponse {
 
 		try {
@@ -149,7 +154,7 @@ class PaymentController extends AEnvironmentAwareController {
 				redirectUrl: $redirectUrl,
 				userId: $userId,
 				provider: $providerEnum,
-				productCode: $productCode,
+				productCode: $productCode ?? '',
 				paymentMethod: $methodEnum,
 				callbackUrl: $callbackUrl,
 				paymentAttemptId: $paymentAttemptId,
@@ -158,6 +163,10 @@ class PaymentController extends AEnvironmentAwareController {
 				quantity: $quantity ?? 1,
 				returnUrl: $returnUrl,
 				sponsorshipWorkflowFileUuid: $sponsorshipWorkflowFileUuid,
+				offerId: $offerId,
+				offerCode: $offerCode,
+				offerVersionId: $offerVersionId,
+				quoteToken: $quoteToken,
 			);
 
 			$result = $this->paymentService->startPayment($dto);
@@ -166,6 +175,14 @@ class PaymentController extends AEnvironmentAwareController {
 				'success' => true,
 				'result' => $result->toArray()
 			], Http::STATUS_OK);
+		} catch (QuoteException $e) {
+			// Expected outcomes of the Offer flow (stale or changed quote,
+			// unknown or unavailable Offer), not failures.
+			return new DataResponse([
+				'success' => false,
+				'code' => $e->errorCode(),
+				'error' => $e->getMessage(),
+			], $e->httpStatus());
 		} catch (\Throwable $e) {
 
 			$this->logger->error('Payment creation failed', [
