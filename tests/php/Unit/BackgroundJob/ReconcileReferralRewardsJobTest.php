@@ -13,6 +13,7 @@ use OCA\Libresign\Db\CampaignReward;
 use OCA\Libresign\Db\CampaignRewardMapper;
 use OCA\Libresign\Db\ReferralConversion;
 use OCA\Libresign\Db\ReferralConversionMapper;
+use OCA\Libresign\Service\Referral\ReferralPendingRecoveryService;
 use OCA\Libresign\Service\Referral\ReferralQualificationService;
 use OCA\Libresign\Enum\Reward\RewardOutcome;
 use OCA\Libresign\Service\Reward\RewardResult;
@@ -21,8 +22,9 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use Psr\Log\LoggerInterface;
 
 final class ReconcileReferralRewardsJobTest extends \OCA\Libresign\Tests\Unit\TestCase {
-	private function runJob(CampaignRewardMapper $rewards, RewardService $service, ReferralConversionMapper $conversions, ReferralQualificationService $qualification, LoggerInterface $logger): void {
-		$job = new ReconcileReferralRewardsJob($this->createMock(ITimeFactory::class), $rewards, $service, $conversions, $qualification, $logger);
+	private function runJob(CampaignRewardMapper $rewards, RewardService $service, ReferralConversionMapper $conversions, ReferralQualificationService $qualification, LoggerInterface $logger, ?ReferralPendingRecoveryService $recovery = null): void {
+		$recovery ??= $this->createMock(ReferralPendingRecoveryService::class);
+		$job = new ReconcileReferralRewardsJob($this->createMock(ITimeFactory::class), $rewards, $service, $conversions, $qualification, $recovery, $logger);
 		$method = new \ReflectionMethod($job, 'run');
 		$method->invoke($job, null);
 	}
@@ -49,6 +51,31 @@ final class ReconcileReferralRewardsJobTest extends \OCA\Libresign\Tests\Unit\Te
 		$logger->expects($this->once())->method('error');
 
 		$this->runJob($rewards, $this->createMock(RewardService::class), $this->createMock(ReferralConversionMapper::class), $this->createMock(ReferralQualificationService::class), $logger);
+	}
+
+	public function testPendingConversionRecoveryRunsEachPass(): void {
+		$recovery = $this->createMock(ReferralPendingRecoveryService::class);
+		$recovery->expects($this->once())->method('recoverBatch')->willReturn(0);
+
+		$this->runJob($this->createMock(CampaignRewardMapper::class), $this->createMock(RewardService::class), $this->createMock(ReferralConversionMapper::class), $this->createMock(ReferralQualificationService::class), $this->createMock(LoggerInterface::class), $recovery);
+	}
+
+	public function testRecoveryStillRunsWhenRewardReconciliationFails(): void {
+		$rewards = $this->createMock(CampaignRewardMapper::class);
+		$rewards->method('findPendingReconciliation')->willThrowException(new \RuntimeException('db'));
+		$recovery = $this->createMock(ReferralPendingRecoveryService::class);
+		$recovery->expects($this->once())->method('recoverBatch')->willReturn(0);
+
+		$this->runJob($rewards, $this->createMock(RewardService::class), $this->createMock(ReferralConversionMapper::class), $this->createMock(ReferralQualificationService::class), $this->createMock(LoggerInterface::class), $recovery);
+	}
+
+	public function testARecoveryFailureIsLoggedAndNeverEscapesTheJob(): void {
+		$recovery = $this->createMock(ReferralPendingRecoveryService::class);
+		$recovery->method('recoverBatch')->willThrowException(new \RuntimeException('db'));
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->expects($this->once())->method('error');
+
+		$this->runJob($this->createMock(CampaignRewardMapper::class), $this->createMock(RewardService::class), $this->createMock(ReferralConversionMapper::class), $this->createMock(ReferralQualificationService::class), $logger, $recovery);
 	}
 
 	public function testRunsRegardlessOfTheCampaignsFlagSoOwedRewardsAreNotStranded(): void {

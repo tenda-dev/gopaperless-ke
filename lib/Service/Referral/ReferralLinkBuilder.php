@@ -22,6 +22,6 @@ class ReferralLinkBuilder {
 	}
 
 	public function build(string $rawToken): string {
-		return $this->urlGenerator->linkToRouteAbsolute('libresign.referral_click.landing', ['token' => $rawToken]);
+		return $this->urlGenerator->linkToRouteAbsolute('libresign.referralclick.landing', ['token' => $rawToken]);
 	}
 }

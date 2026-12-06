@@ -364,4 +364,122 @@ final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\T
 
 		$this->assertSame(['commit', 'issue'], $order);
 	}
+
+	// --- recovery of long-pending conversions ---------------------------------
+
+	public function testRecoveryClosesAPendingConversionOfARetiredCampaign(): void {
+		$conversion = $this->pending();
+		$this->campaigns->method('findById')->willReturn($this->campaign(CampaignStatus::RETIRED));
+		$this->lockHeld('FIRST_LOGIN');
+		$this->conversions->expects($this->once())->method('closePending')->with(42, ConversionStatus::EXPIRED)->willReturn(true);
+
+		$this->assertNull($this->service->openPendingInteraction($conversion));
+	}
+
+	public function testRecoveryClosesAPendingConversionWhoseWindowHasClosed(): void {
+		$conversion = $this->pending();
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN');
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction('-1 minute'));
+		$this->conversions->expects($this->once())->method('closePending')->with(42, ConversionStatus::EXPIRED)->willReturn(true);
+
+		$this->assertNull($this->service->openPendingInteraction($conversion));
+	}
+
+	public function testRecoveryClosesAPendingConversionWhoseInteractionIsGone(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN');
+		$this->interactions->method('findByInteractionId')->willReturn(null);
+		$this->conversions->expects($this->once())->method('closePending')->with(42, ConversionStatus::EXPIRED);
+
+		$this->assertNull($this->service->openPendingInteraction($this->pending()));
+	}
+
+	public function testRecoveryHandsBackTheInteractionWhileTheWindowIsOpen(): void {
+		$interaction = $this->interaction();
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN');
+		$this->interactions->method('findByInteractionId')->willReturn($interaction);
+		$this->conversions->expects($this->never())->method('closePending');
+
+		$this->assertSame($interaction, $this->service->openPendingInteraction($this->pending()));
+	}
+
+	public function testRecoveryDoesNothingWhenTheCampaignOrItsConfigIsMissing(): void {
+		$this->campaigns->method('findById')->willReturn(null);
+		$this->conversions->expects($this->never())->method('closePending');
+
+		$this->assertNull($this->service->openPendingInteraction($this->pending()));
+	}
+
+	public function testAVerifiedFirstLoginQualifiesAndRewardsOnceThroughTheNormalPath(): void {
+		$conversion = $this->pending();
+		$conversion->setQualifyingAction('FIRST_LOGIN');
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN');
+		$this->conversions->method('findById')->willReturn($conversion);
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->conversions->method('update')->willReturnArgument(0);
+		$this->rewards->expects($this->once())->method('issue')->willReturn(new RewardResult(RewardOutcome::ISSUED));
+
+		$this->service->applyVerifiedEvent($conversion, ReferralTrigger::FIRST_LOGIN);
+
+		$this->assertSame(ConversionStatus::REWARDED, $conversion->getStatusEnum());
+		$this->assertNotNull($conversion->getQualifiedAt());
+	}
+
+	public function testRepeatingRecoveryOfAnAlreadySettledConversionDoesNotQualifyOrRewardAgain(): void {
+		$stale = $this->pending();
+		$settled = $this->pending();
+		$settled->setStatusEnum(ConversionStatus::REWARDED);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN');
+		$this->conversions->method('findById')->willReturn($settled);
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction());
+		$this->conversions->expects($this->never())->method('update');
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->applyVerifiedEvent($stale, ReferralTrigger::FIRST_LOGIN);
+	}
+
+	public function testAVerifiedEventForADifferentActionLeavesTheConversionPending(): void {
+		$conversion = $this->pending();
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN');
+		$this->conversions->expects($this->never())->method('update');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->applyVerifiedEvent($conversion, ReferralTrigger::ACCOUNT_CREATED);
+
+		$this->assertSame(ConversionStatus::PENDING, $conversion->getStatusEnum());
+	}
+
+	public function testRecoveryStillHonoursThePerInvitationCap(): void {
+		$conversion = $this->pending();
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_LOGIN', 1);
+		$this->conversions->method('findById')->willReturn($conversion);
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction());
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(1);
+		$this->conversions->expects($this->once())->method('update');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->applyVerifiedEvent($conversion, ReferralTrigger::FIRST_LOGIN);
+
+		$this->assertSame(ConversionStatus::EXPIRED, $conversion->getStatusEnum());
+	}
+
+	public function testRecoveryDoesNotQualifyWhileTheCampaignIsNotAcceptingActivity(): void {
+		$conversion = $this->pending();
+		$this->campaigns->method('findById')->willReturn($this->campaign(CampaignStatus::DRAFT));
+		$this->lockHeld('FIRST_LOGIN');
+		$this->conversions->expects($this->never())->method('update');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->applyVerifiedEvent($conversion, ReferralTrigger::FIRST_LOGIN);
+
+		$this->assertSame(ConversionStatus::PENDING, $conversion->getStatusEnum());
+	}
 }

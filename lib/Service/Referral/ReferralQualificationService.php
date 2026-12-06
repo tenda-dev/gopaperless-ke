@@ -165,6 +165,49 @@ class ReferralQualificationService {
 	}
 
 	/**
+	 * First step of recovering a long-pending conversion. Closes it as expired
+	 * when it can no longer qualify (its Campaign was retired, or its
+	 * attribution window has closed) and otherwise returns the interaction it is
+	 * attributed to. Null means there is nothing to evaluate now.
+	 *
+	 * Closing is conditional on the row still being pending, so a conversion
+	 * qualified concurrently by its own listener is never overwritten.
+	 * Unlike the event entry points this throws, so the caller can isolate and
+	 * log the failure per record.
+	 *
+	 * @throws \Throwable
+	 */
+	public function openPendingInteraction(ReferralConversion $conversion): ?ReferralInteraction {
+		$campaign = $this->campaignMapper->findById($conversion->getCampaignId());
+		if ($campaign === null || $this->configMapper->findByCampaignId($conversion->getCampaignId()) === null) {
+			return null;
+		}
+		if ($campaign->getStatusEnum() === CampaignStatus::RETIRED) {
+			$this->conversionMapper->closePending($conversion->getId(), ConversionStatus::EXPIRED);
+
+			return null;
+		}
+		$interaction = $this->attributableInteraction($conversion, $this->now());
+		if ($interaction === null) {
+			$this->conversionMapper->closePending($conversion->getId(), ConversionStatus::EXPIRED);
+		}
+
+		return $interaction;
+	}
+
+	/**
+	 * Evaluates a pending conversion against a trigger the caller has verified
+	 * actually happened, through the same evaluator, Campaign rules and
+	 * qualification path as the live event. Re-checks the conversion's state
+	 * under the Campaign lock, so repeating it never qualifies or rewards twice.
+	 *
+	 * @throws \Throwable
+	 */
+	public function applyVerifiedEvent(ReferralConversion $conversion, ReferralTrigger $trigger): void {
+		$this->evaluatePending($conversion, new QualificationContext($trigger, $this->now(), $conversion->getInvitedUserId()));
+	}
+
+	/**
 	 * Binds a newly seen account to the referral it arrived through. The
 	 * conversion starts pending; it qualifies when its action happens.
 	 */
@@ -231,15 +274,24 @@ class ReferralQualificationService {
 			return;
 		}
 
-		$interactionId = $conversion->getInteractionId();
-		$interaction = $interactionId === null ? null : $this->interactionMapper->findByInteractionId($interactionId);
-		if ($interaction === null || !$interaction->isAttributableAt($context->now)) {
+		if ($this->attributableInteraction($conversion, $context->now) === null) {
 			$this->close($conversion, ConversionStatus::EXPIRED);
 
 			return;
 		}
 
 		$this->qualify($conversion, $config);
+	}
+
+	/**
+	 * The interaction a conversion is attributed to, when its attribution
+	 * window is still open at $at.
+	 */
+	private function attributableInteraction(ReferralConversion $conversion, \DateTimeInterface $at): ?ReferralInteraction {
+		$interactionId = $conversion->getInteractionId();
+		$interaction = $interactionId === null ? null : $this->interactionMapper->findByInteractionId($interactionId);
+
+		return $interaction !== null && $interaction->isAttributableAt($at) ? $interaction : null;
 	}
 
 	/**

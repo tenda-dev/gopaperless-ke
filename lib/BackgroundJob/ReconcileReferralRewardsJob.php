@@ -10,6 +10,7 @@ namespace OCA\Libresign\BackgroundJob;
 
 use OCA\Libresign\Db\CampaignRewardMapper;
 use OCA\Libresign\Db\ReferralConversionMapper;
+use OCA\Libresign\Service\Referral\ReferralPendingRecoveryService;
 use OCA\Libresign\Service\Referral\ReferralQualificationService;
 use OCA\Libresign\Service\Reward\RewardService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -25,7 +26,9 @@ use Psr\Log\LoggerInterface;
  * the retry horizon are left for an administrator rather than retried
  * forever. Qualified conversions whose reward never reached the ledger (for
  * instance after a crash between the two steps) are settled here too, whether
- * or not their Campaign has since been retired.
+ * or not their Campaign has since been retired. Account-based conversions
+ * left pending by a failed listener are recovered here as well, in bounded
+ * pages (see ReferralPendingRecoveryService).
  */
 class ReconcileReferralRewardsJob extends TimedJob {
 	private const INTERVAL_SECONDS = 600;
@@ -40,6 +43,7 @@ class ReconcileReferralRewardsJob extends TimedJob {
 		private RewardService $rewardService,
 		private ReferralConversionMapper $conversionMapper,
 		private ReferralQualificationService $qualification,
+		private ReferralPendingRecoveryService $pendingRecovery,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct($time);
@@ -70,6 +74,13 @@ class ReconcileReferralRewardsJob extends TimedJob {
 			}
 		} catch (\Throwable $e) {
 			$this->logger->error('Referral reward reconciliation failed', ['exception' => $e]);
+		}
+
+		// Separate from reward reconciliation so neither can starve the other.
+		try {
+			$this->pendingRecovery->recoverBatch();
+		} catch (\Throwable $e) {
+			$this->logger->error('Referral pending conversion recovery failed', ['exception' => $e]);
 		}
 	}
 }

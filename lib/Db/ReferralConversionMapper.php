@@ -111,6 +111,43 @@ class ReferralConversionMapper extends QBMapper {
 	}
 
 	/**
+	 * A page of account-based conversions still pending, in ascending id order,
+	 * strictly after $afterId. Keyset pagination over the (status, id) index, so
+	 * the cost of a page does not grow with how far the cursor has advanced.
+	 *
+	 * @return list<ReferralConversion>
+	 * @throws Exception
+	 */
+	public function findPendingAccountConversionsAfter(int $afterId, int $limit): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.*')
+			->from($this->getTableName(), 'c')
+			->where($qb->expr()->eq('c.status', $qb->createNamedParameter(ConversionStatus::PENDING->value, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->gt('c.id', $qb->createNamedParameter($afterId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->isNotNull('c.invited_user_id'))
+			->orderBy('c.id', 'ASC')
+			->setMaxResults($limit);
+
+		return $this->findEntities($qb);
+	}
+
+	/**
+	 * Closes a conversion only while it is still pending.
+	 *
+	 * @return bool whether this call closed it
+	 * @throws Exception
+	 */
+	public function closePending(int $id, ConversionStatus $status): bool {
+		$qb = $this->db->getQueryBuilder();
+		$qb->update($this->getTableName())
+			->set('status', $qb->createNamedParameter($status->value, IQueryBuilder::PARAM_STR))
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('status', $qb->createNamedParameter(ConversionStatus::PENDING->value, IQueryBuilder::PARAM_STR)));
+
+		return $qb->executeStatement() > 0;
+	}
+
+	/**
 	 * @throws Exception
 	 */
 	private function findOne(IQueryBuilder $qb): ?ReferralConversion {

@@ -127,6 +127,14 @@ class Version36000Date20261206082525 extends SimpleMigrationStep {
 				'gp_referral_conversion_reconcile_idx'
 			);
 		}
+		// Supports the bounded, id-ordered keyset scan that recovers long-pending
+		// account conversions: status equality first, then the id range.
+		if (!$table->hasIndex('gp_referral_conversion_pending_idx')) {
+			$table->addIndex(
+				['status', 'id'],
+				'gp_referral_conversion_pending_idx'
+			);
+		}
 		// Supports per-invitation conversion counting and invitation-to-conversions lookups.
 		if (!$table->hasIndex('gp_referral_conversion_invitation_idx')) {
 			$table->addIndex(

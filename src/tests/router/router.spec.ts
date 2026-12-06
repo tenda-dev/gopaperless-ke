@@ -131,6 +131,15 @@ describe('router business rules', () => {
 	})
 
 	describe('public routes structure', () => {
+		it('has the referral landing under /p/ref/:token with an External name', () => {
+			// The server renders this page at /p/ref/{token} (ReferralClickController::landing).
+			// The External suffix keeps router.beforeEach from redirecting to a
+			// non-existent variant, and the title lookup strips it again.
+			const route = getRoutes().find((r: RouteRecordNormalized) => r.path === '/p/ref/:token')
+			expect(route).toBeDefined()
+			expect((route as RouteRecordNormalized).name).toBe('ReferralLandingExternal')
+		})
+
 		it('has public sign route with uuid parameter', () => {
 			const route = getRoutes().find((r: RouteRecordNormalized) => r.path === '/p/sign/:uuid')
 			expect(route).toBeDefined()
