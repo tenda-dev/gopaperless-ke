@@ -10,8 +10,8 @@ namespace OCA\Libresign\Tests\Unit\Db;
 
 use OCA\Libresign\Db\Offer;
 use OCA\Libresign\Db\OfferMapper;
-use OCA\Libresign\Enum\OfferClassification;
-use OCA\Libresign\Enum\OfferStatus;
+use OCA\Libresign\Enum\Offer\OfferClassification;
+use OCA\Libresign\Enum\Offer\OfferStatus;
 use OCP\IDBConnection;
 use OCP\Server;
 

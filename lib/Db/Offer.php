@@ -8,8 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Db;
 
-use OCA\Libresign\Enum\OfferClassification;
-use OCA\Libresign\Enum\OfferStatus;
+use OCA\Libresign\Enum\Offer\OfferClassification;
+use OCA\Libresign\Enum\Offer\OfferStatus;
 use OCP\AppFramework\Db\Entity;
 use OCP\DB\Types;
 

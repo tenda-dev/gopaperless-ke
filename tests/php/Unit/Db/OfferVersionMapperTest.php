@@ -10,7 +10,7 @@ namespace OCA\Libresign\Tests\Unit\Db;
 
 use OCA\Libresign\Db\OfferVersion;
 use OCA\Libresign\Db\OfferVersionMapper;
-use OCA\Libresign\Enum\OfferType;
+use OCA\Libresign\Enum\Offer\OfferType;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use OCP\Server;

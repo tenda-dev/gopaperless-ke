@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace OCA\Libresign\Tests\Unit\Db;
 
 use OCA\Libresign\Db\OfferVersion;
-use OCA\Libresign\Enum\OfferType;
+use OCA\Libresign\Enum\Offer\OfferType;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 final class OfferVersionTest extends \OCA\Libresign\Tests\Unit\TestCase {
