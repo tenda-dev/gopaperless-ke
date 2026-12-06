@@ -1,0 +1,367 @@
+<?php
+
+declare(strict_types=1);
+/**
+ * SPDX-FileCopyrightText: 2026 LibreCode coop and LibreCode contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\Libresign\Tests\Unit\Service\Referral;
+
+use OCA\Libresign\Db\CampaignMapper;
+use OCA\Libresign\Db\CampaignReferralConfigMapper;
+use OCA\Libresign\Db\ReferralConversion;
+use OCA\Libresign\Db\ReferralConversionMapper;
+use OCA\Libresign\Db\ReferralInteraction;
+use OCA\Libresign\Db\ReferralInteractionMapper;
+use OCA\Libresign\Db\ReferralInvitation;
+use OCA\Libresign\Db\ReferralInvitationMapper;
+use OCA\Libresign\Enum\Campaign\CampaignStatus;
+use OCA\Libresign\Enum\Referral\ConversionStatus;
+use OCA\Libresign\Enum\Referral\ReferralTrigger;
+use OCA\Libresign\Enum\Reward\RewardOutcome;
+use OCA\Libresign\Service\Referral\ReferralAttributionService;
+use OCA\Libresign\Service\Referral\ReferralConversionKey;
+use OCA\Libresign\Service\Referral\ReferralQualificationService;
+use OCA\Libresign\Service\Reward\ConversionRef;
+use OCA\Libresign\Service\Reward\RewardResult;
+use OCA\Libresign\Service\Reward\RewardService;
+use OCA\Libresign\Tests\Unit\Service\Campaign\CampaignFixtures;
+use OCP\IDBConnection;
+use PHPUnit\Framework\MockObject\MockObject;
+use Psr\Log\LoggerInterface;
+
+final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
+	use CampaignFixtures;
+
+	private CampaignMapper&MockObject $campaigns;
+	private CampaignReferralConfigMapper&MockObject $configs;
+	private ReferralInvitationMapper&MockObject $invitations;
+	private ReferralInteractionMapper&MockObject $interactions;
+	private ReferralConversionMapper&MockObject $conversions;
+	private ReferralAttributionService&MockObject $attribution;
+	private RewardService&MockObject $rewards;
+	private IDBConnection&MockObject $db;
+	private LoggerInterface&MockObject $logger;
+	private ReferralQualificationService $service;
+
+	public function setUp(): void {
+		parent::setUp();
+		$this->campaigns = $this->createMock(CampaignMapper::class);
+		$this->configs = $this->createMock(CampaignReferralConfigMapper::class);
+		$this->invitations = $this->createMock(ReferralInvitationMapper::class);
+		$this->interactions = $this->createMock(ReferralInteractionMapper::class);
+		$this->conversions = $this->createMock(ReferralConversionMapper::class);
+		$this->attribution = $this->createMock(ReferralAttributionService::class);
+		$this->rewards = $this->createMock(RewardService::class);
+		$this->db = $this->createMock(IDBConnection::class);
+		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->service = new ReferralQualificationService(
+			$this->campaigns, $this->configs, $this->invitations, $this->interactions,
+			$this->conversions, $this->attribution, $this->rewards, $this->db, $this->logger,
+		);
+	}
+
+	private function invitation(string $inviter = 'alice'): ReferralInvitation {
+		$invitation = new ReferralInvitation();
+		$invitation->setId(3);
+		$invitation->setCampaignId(5);
+		$invitation->setInviterUserId($inviter);
+
+		return $invitation;
+	}
+
+	private function interaction(string $expires = '+10 days'): ReferralInteraction {
+		$interaction = new ReferralInteraction();
+		$interaction->setInteractionId('11111111-2222-4333-8444-555555555555');
+		$interaction->setInvitationId(3);
+		$interaction->setCampaignId(5);
+		$interaction->setAttributionExpiresAt(new \DateTime($expires, new \DateTimeZone('UTC')));
+
+		return $interaction;
+	}
+
+	private function pending(): ReferralConversion {
+		$conversion = new ReferralConversion();
+		$conversion->setId(42);
+		$conversion->setCampaignId(5);
+		$conversion->setInvitationId(3);
+		$conversion->setInteractionId('11111111-2222-4333-8444-555555555555');
+		$conversion->setInvitedUserId('bob');
+		$conversion->setQualifyingAction('FIRST_SIGNATURE');
+		$conversion->setConversionKey(ReferralConversionKey::forUser(5, 'bob'));
+		$conversion->setStatusEnum(ConversionStatus::PENDING);
+
+		return $conversion;
+	}
+
+	private function lockHeld(string $action, ?int $perInvitation = null): void {
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig($action, $perInvitation, $perInvitation === null ? null : 100));
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig($action, $perInvitation, $perInvitation === null ? null : 100));
+	}
+
+	public function testAConfirmedClickQualifiesImmediatelyAndRewardsTheInviter(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('LINK_CLICKED', 2);
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(0);
+		$this->conversions->expects($this->once())->method('insert')->willReturnCallback(function (ReferralConversion $c) {
+			$this->assertSame(ConversionStatus::QUALIFIED, $c->getStatusEnum());
+			$this->assertSame(ReferralConversionKey::forClick(3, '11111111-2222-4333-8444-555555555555'), $c->getConversionKey());
+			$c->setId(42);
+
+			return $c;
+		});
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->rewards->expects($this->once())->method('issue')->willReturnCallback(function (ConversionRef $ref) {
+			$this->assertSame('alice', $ref->beneficiaryUserId);
+			$this->assertSame(42, $ref->conversionId);
+
+			return new RewardResult(RewardOutcome::ISSUED);
+		});
+		$this->conversions->method('update')->willReturnArgument(0);
+
+		$this->service->onLinkConfirmed($this->interaction());
+	}
+
+	public function testAClickOnACampaignWhoseActionIsNotAClickDoesNotQualify(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onLinkConfirmed($this->interaction());
+	}
+
+	public function testTheCapPerInvitationStopsFurtherClicksWithoutAReward(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('LINK_CLICKED', 2);
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(2);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+		$this->db->expects($this->once())->method('commit');
+
+		$this->service->onLinkConfirmed($this->interaction());
+	}
+
+	public function testNothingQualifiesOnceTheCampaignIsRetired(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign(CampaignStatus::RETIRED));
+		$this->lockHeld('LINK_CLICKED', 2);
+		$this->db->expects($this->never())->method('beginTransaction');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onLinkConfirmed($this->interaction());
+	}
+
+	public function testANewAccountIsBoundPendingFromTheContinuityCookie(): void {
+		$this->attribution->method('resolve')->with('cookie-value')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->expects($this->once())->method('insert')->willReturnCallback(function (ReferralConversion $c) {
+			$this->assertSame(ConversionStatus::PENDING, $c->getStatusEnum());
+			$this->assertSame('bob', $c->getInvitedUserId());
+			$this->assertSame(ReferralConversionKey::forUser(5, 'bob'), $c->getConversionKey());
+
+			return $c;
+		});
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onAccountEvent(ReferralTrigger::ACCOUNT_CREATED, 'bob', 'cookie-value');
+	}
+
+	public function testRegistrationAndFirstLoginBindingTheSameAccountOnlyOnce(): void {
+		$this->attribution->method('resolve')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->conversions->method('findByKey')->willReturn($this->pending());
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->expects($this->never())->method('insert');
+
+		$this->service->onAccountEvent(ReferralTrigger::FIRST_LOGIN, 'bob', 'cookie-value');
+	}
+
+	public function testALosingBindRaceIsNotAnError(): void {
+		$this->attribution->method('resolve')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->method('insert')->willThrowException($this->uniqueConstraintViolation());
+		$this->logger->expects($this->never())->method('error');
+
+		$this->service->onAccountEvent(ReferralTrigger::ACCOUNT_CREATED, 'bob', 'cookie-value');
+	}
+
+	public function testInvitingYourselfNeverBinds(): void {
+		$this->attribution->method('resolve')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation('bob'));
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->expects($this->never())->method('insert');
+
+		$this->service->onAccountEvent(ReferralTrigger::ACCOUNT_CREATED, 'bob', 'cookie-value');
+	}
+
+	public function testAnExpiredOrMissingCookieBindsNothing(): void {
+		$this->attribution->method('resolve')->willReturn(null);
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->expects($this->never())->method('insert');
+
+		$this->service->onAccountEvent(ReferralTrigger::ACCOUNT_CREATED, 'bob', null);
+	}
+
+	public function testAnExistingAccountIsNeverBoundByALaterAction(): void {
+		// Signing is not an account-first-seen trigger, so no cookie is even consulted.
+		$this->attribution->expects($this->never())->method('resolve');
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'carol', 'cookie-value');
+	}
+
+	public function testTheQualifyingActionQualifiesAPendingConversionAndRewards(): void {
+		$conversion = $this->pending();
+		$this->conversions->method('findPendingByInvitedUser')->with('bob')->willReturn([$conversion]);
+		$this->conversions->method('findById')->willReturn($conversion);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->conversions->method('update')->willReturnArgument(0);
+		$this->rewards->expects($this->once())->method('issue')->willReturn(new RewardResult(RewardOutcome::ISSUED));
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'bob');
+
+		$this->assertSame(ConversionStatus::REWARDED, $conversion->getStatusEnum());
+		$this->assertNotNull($conversion->getQualifiedAt());
+	}
+
+	public function testTheWrongActionLeavesTheConversionPending(): void {
+		$conversion = $this->pending();
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([$conversion]);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->conversions->expects($this->never())->method('update');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onAccountEvent(ReferralTrigger::FIRST_LOGIN, 'bob');
+
+		$this->assertSame(ConversionStatus::PENDING, $conversion->getStatusEnum());
+	}
+
+	public function testAnActionAfterTheAttributionWindowExpiresTheConversionInsteadOfRewarding(): void {
+		$conversion = $this->pending();
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([$conversion]);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction('-1 hour'));
+		$this->conversions->expects($this->once())->method('update')->willReturnArgument(0);
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'bob');
+
+		$this->assertSame(ConversionStatus::EXPIRED, $conversion->getStatusEnum());
+	}
+
+	public function testRetiringTheCampaignClosesPendingConversions(): void {
+		$conversion = $this->pending();
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([$conversion]);
+		$this->campaigns->method('findById')->willReturn($this->campaign(CampaignStatus::RETIRED));
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'bob');
+
+		$this->assertSame(ConversionStatus::EXPIRED, $conversion->getStatusEnum());
+	}
+
+	public function testAConversionQualifiedByARacingRequestIsNotRewardedTwiceByThisOne(): void {
+		$stale = $this->pending();
+		$fresh = $this->pending();
+		$fresh->setStatusEnum(ConversionStatus::QUALIFIED);
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([$stale]);
+		$this->conversions->method('findById')->willReturn($fresh);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_SIGNATURE');
+		$this->interactions->method('findByInteractionId')->willReturn($this->interaction());
+		$this->conversions->expects($this->never())->method('update');
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'bob');
+	}
+
+	public function testAnUnobservedActionNeverQualifiesEvenIfConfigured(): void {
+		$conversion = $this->pending();
+		$conversion->setQualifyingAction('FIRST_PAID_PURCHASE');
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([$conversion]);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('FIRST_PAID_PURCHASE');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'bob');
+	}
+
+	public function testSettlementMarksCapReachedConversionsFailedSoReconciliationStopsRetrying(): void {
+		$conversion = $this->pending();
+		$conversion->setStatusEnum(ConversionStatus::QUALIFIED);
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->rewards->method('issue')->willReturn(new RewardResult(RewardOutcome::CAP_REACHED));
+		$this->conversions->expects($this->once())->method('update')->willReturnArgument(0);
+
+		$this->service->settleReward($conversion);
+
+		$this->assertSame(ConversionStatus::FAILED, $conversion->getStatusEnum());
+	}
+
+	public function testATransientRewardFailureLeavesTheConversionQualifiedForRetry(): void {
+		$conversion = $this->pending();
+		$conversion->setStatusEnum(ConversionStatus::QUALIFIED);
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->rewards->method('issue')->willReturn(new RewardResult(RewardOutcome::FAILED));
+		$this->conversions->expects($this->never())->method('update');
+
+		$this->service->settleReward($conversion);
+
+		$this->assertSame(ConversionStatus::QUALIFIED, $conversion->getStatusEnum());
+	}
+
+	public function testReferralFailuresNeverEscapeIntoTheCallersFlow(): void {
+		$this->conversions->method('findPendingByInvitedUser')->willThrowException(new \RuntimeException('db gone'));
+		$this->logger->expects($this->once())->method('error');
+
+		$this->service->onAccountEvent(ReferralTrigger::DOCUMENT_SIGNED, 'bob');
+		$this->service->onLinkConfirmed($this->interaction());
+	}
+
+	public function testSettlementRunsOutsideTheQualificationTransaction(): void {
+		$order = [];
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('LINK_CLICKED', 2);
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(0);
+		$this->conversions->method('insert')->willReturnCallback(function (ReferralConversion $c) {
+			$c->setId(42);
+
+			return $c;
+		});
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->db->method('commit')->willReturnCallback(function () use (&$order) {
+			$order[] = 'commit';
+		});
+		$this->rewards->method('issue')->willReturnCallback(function () use (&$order) {
+			$order[] = 'issue';
+
+			return new RewardResult(RewardOutcome::ISSUED);
+		});
+		$this->conversions->method('update')->willReturnArgument(0);
+
+		$this->service->onLinkConfirmed($this->interaction());
+
+		$this->assertSame(['commit', 'issue'], $order);
+	}
+}

@@ -70,6 +70,18 @@ class EntitlementService {
 	}
 
 	/**
+	 * Creates a promotional entitlement: credit granted without a payment.
+	 * Promotional credit is consumed before every other type. It composes in
+	 * the caller's transaction and never touches the payment tables.
+	 *
+	 * @throws Exception
+	 * @throws \Exception
+	 */
+	public function createPromotional(string $userId, string $productCode, int $uses): Entitlement {
+		return $this->create($userId, $productCode, $uses, EntitlementType::PROMOTIONAL);
+	}
+
+	/**
 	 * Get a usable entitlement (does NOT consume)
 	 *
 	 * Returns the FIRST valid entitlement (FIFO)

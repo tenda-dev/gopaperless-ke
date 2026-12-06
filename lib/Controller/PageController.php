@@ -21,6 +21,7 @@ use OCA\Libresign\Middleware\Attribute\RequireSetupOk;
 use OCA\Libresign\Middleware\Attribute\RequireSignRequestUuid;
 use OCA\Libresign\Service\AccountRecovery\PendingRecovery;
 use OCA\Libresign\Service\AccountService;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\DocMdp\ConfigService;
 use OCA\Libresign\Service\File\FileListService;
 use OCA\Libresign\Service\FileAccessService;
@@ -88,6 +89,7 @@ class PageController extends AEnvironmentPageAwareController {
 		private IAppManager $appManager,
 		private OperationsAccessService $operationsAccessService,
 		private PublicBrandedShellService $publicBrandedShell,
+		private CampaignAccessService $campaignAccessService,
 	) {
 		parent::__construct(
 			request: $request,
@@ -193,6 +195,10 @@ class PageController extends AEnvironmentPageAwareController {
 		$this->initialState->provideInitialState('admin_entitlement_grants_enabled', $this->appConfig->getValueBool(Application::APP_ID, 'admin_entitlement_grants_enabled', false));
 		// Visibility only (nav/route); the operations endpoints enforce access server-side.
 		$this->initialState->provideInitialState('operations_dashboard_enabled', $this->operationsAccessService->canAccess($this->userSession->getUser()));
+
+		// Visibility only (nav/route); the campaign endpoints enforce access server-side.
+		$this->initialState->provideInitialState('campaigns_enabled', $this->campaignAccessService->canManage($this->userSession->getUser()));
+		$this->initialState->provideInitialState('referral_invites_enabled', $this->campaignAccessService->isEnabled());
 
 		// Availability only; acceptance is read client-side from the ToS OCS endpoint.
 		$this->initialState->provideInitialState('tos_app_enabled', $this->appManager->isEnabledForUser('terms_of_service', $this->userSession->getUser()));

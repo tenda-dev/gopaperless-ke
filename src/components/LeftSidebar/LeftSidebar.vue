@@ -91,6 +91,31 @@
 					</NcAppNavigationItem>
 				</div>
 
+				<div class="sidebar-section" v-if="campaignsEnabled || referralInvitesEnabled">
+					<NcAppNavigationItem
+						v-if="campaignsEnabled"
+						:to="{name: 'AdminCampaigns'}"
+						:name="t('libresign', 'Campaigns')"
+						@click="unselectFile">
+						<template #icon>
+							<div class="icon-wrapper">
+								<NcIconSvgWrapper :path="mdiBullhornOutline" :size="20" />
+							</div>
+						</template>
+					</NcAppNavigationItem>
+					<NcAppNavigationItem
+						v-if="referralInvitesEnabled"
+						:to="{name: 'ReferralInvites'}"
+						:name="t('libresign', 'Invite people')"
+						@click="unselectFile">
+						<template #icon>
+							<div class="icon-wrapper">
+								<NcIconSvgWrapper :path="mdiAccountPlusOutline" :size="20" />
+							</div>
+						</template>
+					</NcAppNavigationItem>
+				</div>
+
 				<div class="sidebar-section" v-if="isAdmin">
 					<p class="section-title">Admin Actions</p>
 					<!-- ADMIN LINKS -->
@@ -101,6 +126,17 @@
 						<template #icon>
 							<div class="icon-wrapper">
 								<NcIconSvgWrapper :path="mdiAnimationOutline" :size="20" />
+							</div>
+						</template>
+					</NcAppNavigationItem>
+
+					<NcAppNavigationItem
+						:to="{name: 'AdminOffers'}"
+						:name="t('libresign', 'Offers')"
+						@click="unselectFile">
+						<template #icon>
+							<div class="icon-wrapper">
+								<NcIconSvgWrapper :path="mdiTagOutline" :size="20" />
 							</div>
 						</template>
 					</NcAppNavigationItem>
@@ -149,8 +185,11 @@ import {
 	mdiFileSign,
 	mdiFolderOutline,
 	mdiShieldLockOutline,
+	mdiTagOutline,
 	mdiAnimationOutline,
 	mdiChartBoxOutline,
+	mdiBullhornOutline,
+	mdiAccountPlusOutline,
 	mdiCreditCardPlusOutline,
 	mdiPlus,
 	mdiCloudUpload,
@@ -189,6 +228,9 @@ const config = loadState('libresign', 'config', {
 const adminEntitlementGrantsEnabled = loadState('libresign', 'admin_entitlement_grants_enabled', false)
 // Visibility only; the server authorizes every operations request.
 const operationsDashboardEnabled = loadState('libresign', 'operations_dashboard_enabled', false)
+// Visibility only; every campaign and referral request is authorized server-side.
+const campaignsEnabled = loadState('libresign', 'campaigns_enabled', false)
+const referralInvitesEnabled = loadState('libresign', 'referral_invites_enabled', false)
 
 const isAdmin = computed(() => {
 	const user = getCurrentUser()

@@ -29,6 +29,8 @@ use OCA\Libresign\Listener\SignedCallbackListener;
 use OCA\Libresign\Listener\SmsNotifyListener;
 use OCA\Libresign\Listener\TwofactorGatewayListener;
 use OCA\Libresign\Listener\UserCreatedListener;
+use OCA\Libresign\Listener\Referral\ReferralAccountListener;
+use OCA\Libresign\Listener\Referral\ReferralSignedListener;
 use OCA\Libresign\Listener\UserDeletedListener;
 use OCA\Libresign\Listener\UserFirstTimeLoggedInListener;
 use OCA\Libresign\Listener\UserLoggedInListener;
@@ -168,6 +170,11 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(UserFirstTimeLoggedInEvent::class, UserFirstTimeLoggedInListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, UserLoggedInListener::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+
+		// Referral attribution. Inert unless campaigns are enabled, and never fatal to the triggering flow.
+		$context->registerEventListener(UserCreatedEvent::class, ReferralAccountListener::class);
+		$context->registerEventListener(UserFirstTimeLoggedInEvent::class, ReferralAccountListener::class);
+		$context->registerEventListener(SignedEvent::class, ReferralSignedListener::class);
 
 		$context->registerDashboardWidget(PendingSignaturesWidget::class);
 	}

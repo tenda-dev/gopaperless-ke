@@ -156,6 +156,7 @@ final class PageControllerTest extends TestCase {
 			]),
 			appManager: $this->appManager,
 			operationsAccessService: $this->createMock(OperationsAccessService::class),
+			campaignAccessService: $this->createMock(\OCA\Libresign\Service\Campaign\CampaignAccessService::class),
 		);
 	}
 
@@ -356,6 +357,7 @@ final class PageControllerTest extends TestCase {
 			]),
 			appManager: $appManager,
 			operationsAccessService: $this->createMock(OperationsAccessService::class),
+			campaignAccessService: $this->createMock(\OCA\Libresign\Service\Campaign\CampaignAccessService::class),
 		);
 	}
 
