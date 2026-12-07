@@ -14,6 +14,7 @@ use OCA\Libresign\Db\ReferralConversionMapper;
 use OCA\Libresign\Db\ReferralInteraction;
 use OCA\Libresign\Enum\Referral\ReferralQualifyingAction;
 use OCA\Libresign\Enum\Referral\ReferralTrigger;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCP\IAppConfig;
 use OCP\IUser;
 use OCP\IUserManager;
@@ -61,18 +62,28 @@ class ReferralPendingRecoveryService {
 		private IUserManager $userManager,
 		private IAppConfig $appConfig,
 		private ILockingProvider $lockingProvider,
+		private CampaignAccessService $access,
 		private LoggerInterface $logger,
 	) {
 	}
 
 	/**
 	 * Processes one page. Returns how many conversions were examined; zero also
-	 * when another execution holds the lock.
+	 * when campaigns are disabled or another execution holds the lock.
 	 *
 	 * @throws \Throwable when the page cannot be read or the cursor cannot be
 	 *         saved; the cursor is then left where it was
 	 */
 	public function recoverBatch(): int {
+		// `campaigns_enabled` pauses new qualification. While it is off nothing
+		// here runs: no lock, no cursor, no query, no evidence check, and no
+		// expiry, so pending conversions wait unchanged until it is switched on
+		// again. Rewards of conversions that already qualified are settled by the
+		// reconcile job independently of this flag.
+		if (!$this->access->isEnabled()) {
+			return 0;
+		}
+
 		try {
 			// A cluster-wide exclusive lock, so two executions can neither process
 			// the same page nor overwrite each other's cursor. The TimedJob

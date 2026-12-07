@@ -13,6 +13,7 @@ use OCA\Libresign\Db\ReferralConversionMapper;
 use OCA\Libresign\Db\ReferralInteraction;
 use OCA\Libresign\Enum\Referral\ConversionStatus;
 use OCA\Libresign\Enum\Referral\ReferralTrigger;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\Referral\ReferralConversionKey;
 use OCA\Libresign\Service\Referral\ReferralPendingRecoveryService;
 use OCA\Libresign\Service\Referral\ReferralQualificationService;
@@ -32,6 +33,8 @@ final class ReferralPendingRecoveryServiceTest extends \OCA\Libresign\Tests\Unit
 	private IUserManager&MockObject $users;
 	private IAppConfig&MockObject $appConfig;
 	private ILockingProvider&MockObject $locks;
+	private CampaignAccessService&MockObject $access;
+	private bool $campaignsEnabled = true;
 	private LoggerInterface&MockObject $logger;
 	private ReferralPendingRecoveryService $service;
 	/** @var list<string> */
@@ -45,9 +48,11 @@ final class ReferralPendingRecoveryServiceTest extends \OCA\Libresign\Tests\Unit
 		$this->users = $this->createMock(IUserManager::class);
 		$this->appConfig = $this->createMock(IAppConfig::class);
 		$this->locks = $this->createMock(ILockingProvider::class);
+		$this->access = $this->createMock(CampaignAccessService::class);
+		$this->access->method('isEnabled')->willReturnCallback(fn () => $this->campaignsEnabled);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->service = new ReferralPendingRecoveryService(
-			$this->conversions, $this->qualification, $this->users, $this->appConfig, $this->locks, $this->logger,
+			$this->conversions, $this->qualification, $this->users, $this->appConfig, $this->locks, $this->access, $this->logger,
 		);
 
 		$this->appConfig->method('getValueInt')->willReturnCallback(fn () => $this->storedCursor);
@@ -348,7 +353,7 @@ final class ReferralPendingRecoveryServiceTest extends \OCA\Libresign\Tests\Unit
 		$this->conversions->expects($this->never())->method('findPendingAccountConversionsAfter');
 		$this->appConfig = $this->createMock(IAppConfig::class);
 		$this->appConfig->expects($this->never())->method('setValueInt');
-		$service = new ReferralPendingRecoveryService($this->conversions, $this->qualification, $this->users, $this->appConfig, $locks, $this->logger);
+		$service = new ReferralPendingRecoveryService($this->conversions, $this->qualification, $this->users, $this->appConfig, $locks, $this->access, $this->logger);
 
 		$this->assertSame(0, $service->recoverBatch());
 	}
@@ -358,8 +363,78 @@ final class ReferralPendingRecoveryServiceTest extends \OCA\Libresign\Tests\Unit
 		$locks->method('releaseLock')->willThrowException(new \RuntimeException('gone'));
 		$this->conversions->method('findPendingAccountConversionsAfter')->willReturn([]);
 		$this->logger->expects($this->once())->method('warning');
-		$service = new ReferralPendingRecoveryService($this->conversions, $this->qualification, $this->users, $this->appConfig, $locks, $this->logger);
+		$service = new ReferralPendingRecoveryService($this->conversions, $this->qualification, $this->users, $this->appConfig, $locks, $this->access, $this->logger);
 
 		$this->assertSame(0, $service->recoverBatch());
+	}
+
+	// --- campaigns_enabled -----------------------------------------------------
+
+	public function testDisabledRecoveryDoesNothingAtAll(): void {
+		$this->campaignsEnabled = false;
+		$this->storedCursor = 100;
+		$this->locks = $this->createMock(ILockingProvider::class);
+		$this->locks->expects($this->never())->method('acquireLock');
+		$this->locks->expects($this->never())->method('releaseLock');
+		$this->appConfig = $this->createMock(IAppConfig::class);
+		$this->appConfig->expects($this->never())->method('getValueInt');
+		$this->appConfig->expects($this->never())->method('setValueInt');
+		$this->conversions = $this->createMock(ReferralConversionMapper::class);
+		$this->conversions->expects($this->never())->method('findPendingAccountConversionsAfter');
+		$this->conversions->expects($this->never())->method('closePending');
+		$this->conversions->expects($this->never())->method('update');
+		$this->users = $this->createMock(IUserManager::class);
+		$this->users->expects($this->never())->method('get');
+		$this->qualification = $this->createMock(ReferralQualificationService::class);
+		$this->qualification->expects($this->never())->method('openPendingInteraction');
+		$this->qualification->expects($this->never())->method('applyVerifiedEvent');
+		$service = new ReferralPendingRecoveryService($this->conversions, $this->qualification, $this->users, $this->appConfig, $this->locks, $this->access, $this->logger);
+
+		$this->assertSame(0, $service->recoverBatch());
+	}
+
+	public function testEnabledRecoveryDiscoversEvaluatesAndQualifiesThroughTheExistingPath(): void {
+		$this->campaignsEnabled = true;
+		$this->userWithLastLogin(0);
+		$conversion = $this->conversion('REGISTRATION_COMPLETED');
+		$this->conversions->expects($this->once())->method('findPendingAccountConversionsAfter')->with(0, ReferralPendingRecoveryService::BATCH_SIZE)->willReturn([$conversion]);
+		$this->openWindow();
+		$this->qualification->expects($this->once())->method('applyVerifiedEvent')->with($conversion, ReferralTrigger::ACCOUNT_CREATED);
+
+		$this->assertSame(1, $this->service->recoverBatch());
+
+		$this->assertSame(['lock', 'cursor:0', 'unlock'], $this->events);
+	}
+
+	public function testPausingRecoveryKeepsPendingWorkAndReEnablingResumesIt(): void {
+		$this->userWithLastLogin(0);
+		$conversion = $this->conversion('REGISTRATION_COMPLETED');
+		$this->storedCursor = 0;
+		$queries = 0;
+		$this->conversions->method('findPendingAccountConversionsAfter')->willReturnCallback(function () use ($conversion, &$queries) {
+			$queries++;
+
+			return $conversion->getStatusEnum() === ConversionStatus::PENDING ? [$conversion] : [];
+		});
+		$this->openWindow();
+		$applied = 0;
+		$this->qualification->method('applyVerifiedEvent')->willReturnCallback(function () use (&$applied) {
+			$applied++;
+		});
+
+		// Disabled: the conversion is eligible but untouched, and nothing moves.
+		$this->campaignsEnabled = false;
+		$this->assertSame(0, $this->service->recoverBatch());
+		$this->assertSame(0, $queries);
+		$this->assertSame(0, $applied);
+		$this->assertSame(ConversionStatus::PENDING, $conversion->getStatusEnum());
+		$this->assertSame([], $this->events, 'no lock and no cursor write while disabled');
+		$this->assertSame(0, $this->storedCursor);
+
+		// Enabled again: the same conversion is picked up and qualified.
+		$this->campaignsEnabled = true;
+		$this->assertSame(1, $this->service->recoverBatch());
+		$this->assertSame(1, $queries);
+		$this->assertSame(1, $applied);
 	}
 }
