@@ -12,6 +12,7 @@ vi.mock('@/payment/quote', async (orig) => ({
 	requestQuote: (...a: unknown[]) => fetchQuote(...a),
 }))
 
+import { QuoteError } from '@/payment/quote'
 import CreditQuantitySelector from '@/components/Payments/CreditQuantitySelector.vue'
 
 function pricing() {
@@ -96,5 +97,38 @@ describe('CreditQuantitySelector (backend quote)', () => {
 		await vi.advanceTimersByTimeAsync(300)
 		await flushPromises()
 		expect(w.find('.credits-modal__slider').exists()).toBe(true)
+	})
+
+	it('quotes an explicit Offer by code and never sends the product with it', async () => {
+		fetchQuote.mockImplementation(async (i: any) => quoted(i.quantity))
+		mountSelector({ offerCode: 'SIGN_DOCUMENT_DISCOUNTED' })
+		await vi.advanceTimersByTimeAsync(300)
+		await flushPromises()
+		const intent = fetchQuote.mock.calls[0][0]
+		expect(intent).toMatchObject({ offerCode: 'SIGN_DOCUMENT_DISCOUNTED', quantity: 3 })
+		expect(intent).not.toHaveProperty('productCode')
+	})
+
+	it.each(['OFFER_NOT_FOUND', 'OFFER_UNAVAILABLE'] as const)(
+		'reports a configuration problem, not a retryable price error, when the Offer is %s',
+		async (code) => {
+			fetchQuote.mockRejectedValue(new QuoteError(code, 'This offer is not available', 409))
+			const w = mountSelector({ offerCode: 'SIGN_DOCUMENT_DISCOUNTED' })
+			await vi.advanceTimersByTimeAsync(300)
+			await flushPromises()
+			const alert = w.get('[role="alert"]')
+			expect(alert.text()).toContain('pricing configuration needs attention')
+			expect(alert.find('button').exists()).toBe(false)
+			// Nothing else was quoted in its place.
+			expect(fetchQuote).toHaveBeenCalledTimes(1)
+		},
+	)
+
+	it('keeps the retry for ordinary quote failures', async () => {
+		fetchQuote.mockRejectedValue(new QuoteError('INVALID_QUANTITY', 'Bad quantity', 422))
+		const w = mountSelector({ offerCode: 'SIGN_DOCUMENT_STANDARD' })
+		await vi.advanceTimersByTimeAsync(300)
+		await flushPromises()
+		expect(w.find('[role="alert"] button').exists()).toBe(true)
 	})
 })

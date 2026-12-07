@@ -6,8 +6,13 @@
 	<div class="payment-step">
 		<Toaster rich-colors position="bottom-center" />
 
+		<!-- The Offer this purchase is configured to use cannot be sold; nothing else is charged in its place. -->
+		<p v-if="offerConfigurationProblem" class="pay-config-error" role="alert" data-test="offer-configuration-error">
+			{{ OFFER_CONFIGURATION_MESSAGE }}
+		</p>
+
 		<!-- ───────────────── SUMMARY ───────────────── -->
-		<div v-if="isLoadingData" class="pay-summary pay-summary--skeleton">
+		<div v-else-if="isLoadingData" class="pay-summary pay-summary--skeleton">
 			<span class="pay-skel" style="width: 150px; height: 13px;"></span>
 			<span class="pay-skel" style="width: 72px; height: 22px;"></span>
 		</div>
@@ -261,6 +266,7 @@ import { usePaymentPhoneResolution } from '@/payment/usePaymentPhoneResolution'
 import { useMnoDetection } from '@/payment/useMnoDetection'
 import { usePaymentDisplay } from '@/payment/usePaymentDisplay'
 import { useQuote } from '@/payment/useQuote'
+import { isOfferConfigurationError, OFFER_CONFIGURATION_MESSAGE } from '@/payment/quote'
 import { usePaymentContextStore } from '@/store/paymentContext'
 import { usePaymentSession } from '@/payment/usePaymentSession'
 import { logoFor, canonicalMno } from '@/payment/mnoLogo'
@@ -428,6 +434,10 @@ const quoteState = useQuote({
 })
 watch(quoteState.quote, (next) => paymentContextStore.setQuote(next), { immediate: true })
 
+const offerConfigurationProblem = computed(() =>
+	!!props.offerCode && isOfferConfigurationError(quoteState.error.value),
+)
+
 // The backend rejected the price we showed (QUOTE_CHANGED / QUOTE_EXPIRED):
 // fetch a fresh quote; the customer confirms again.
 watch(() => payment.quoteInvalidations.value, () => quoteState.refresh())
@@ -439,6 +449,8 @@ const { displayAmount, paymentDisplayLabel } = usePaymentDisplay({
 })
 
 const canContinue = computed(() => {
+	if (offerConfigurationProblem.value) return false
+
 	if (selectedMethod.value === 'card') return true
 
 	const hasValidPhone = !!resolution.value?.isValid
@@ -638,6 +650,15 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+.pay-config-error {
+	margin: 0 0 16px;
+	padding: 12px 14px;
+	border-radius: var(--border-radius-large);
+	background: var(--color-error-hover, var(--color-background-hover));
+	color: var(--color-error-text, var(--color-main-text));
+	font-size: 0.9em;
+}
+
 @use './tokens.scss' as pay;
 
 .payment-step {

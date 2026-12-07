@@ -111,6 +111,18 @@ export class QuoteError extends Error {
 	}
 }
 
+/**
+ * The Offer a purchase was configured to use does not exist or cannot be sold
+ * right now. This is an administrator problem, not something the customer can
+ * fix, and nothing else is charged in its place.
+ */
+export function isOfferConfigurationError(err: unknown): boolean {
+	const code = (err instanceof QuoteError ? err : null)?.code
+	return code === 'OFFER_NOT_FOUND' || code === 'OFFER_UNAVAILABLE'
+}
+
+export const OFFER_CONFIGURATION_MESSAGE = 'Credit purchases are unavailable because the pricing configuration needs attention. Please contact your administrator.'
+
 const KNOWN_CODES: ReadonlySet<string> = new Set([
 	'QUOTE_EXPIRED',
 	'QUOTE_CHANGED',

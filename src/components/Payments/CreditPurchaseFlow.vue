@@ -26,11 +26,22 @@
 		@start-over="handleStartOver"
 	/>
 
+	<!-- Offer pricing is authoritative but the configured Offer is unusable: nothing is substituted. -->
+	<div
+		v-else-if="isMisconfigured && !hydratedPayment"
+		class="payment-modal-error"
+		role="alert"
+		data-test="pricing-misconfigured"
+	>
+		{{ OFFER_CONFIGURATION_MESSAGE }}
+	</div>
+
 	<!-- Quantity selection -->
 	<CreditQuantitySelector
 		v-else-if="step === 'quantity'"
 		:pricing="pricing"
 		:min-quantity="minQuantity"
+		:offer-code="offerCode"
 		@selected="handleQuantitySelected"
 	/>
 
@@ -42,6 +53,7 @@
       :sign-uuid="signUuid"
       :sponsorship-workflow-file-uuid="props.sponsorshipWorkflowFileUuid"
       :product-code="productCode"
+	  :offer-code="offerCode"
 	  :pricing="pricing"
 	  :initial-payment="hydratedPayment"
 	  :quantity="quantity"
@@ -60,6 +72,8 @@ import NcDialog from '@nextcloud/vue/components/NcDialog'
 import PaymentStep from '@/components/Payments/PaymentStep.vue'
 import PaymentRecoveryCard from '@/components/Payments/PaymentRecoveryCard.vue'
 import CreditQuantitySelector from './CreditQuantitySelector.vue'
+import { OFFER_CONFIGURATION_MESSAGE } from '@/payment/quote'
+import { useConfiguredCreditOffer } from '@/payment/useConfiguredCreditOffer'
 import { usePaymentRecovery } from '@/payment/usePaymentRecovery'
 import { type PaymentState } from '@/payment/usePayment'
 import type { HydratedPayment, PaymentPresentation, PaymentPurpose } from '@/payment/types'
@@ -137,6 +151,21 @@ const pricing = useProductPricing(
 )
 
 const hasAcceptedRecovery = ref(false)
+
+// Credit purchases of the signing Product are sold by the Offer the administrator
+// configured while Offer pricing is authoritative; customers are never asked to
+// choose. When it is not authoritative nothing here applies and the existing
+// Product path runs unchanged. The backend still validates every quote and payment.
+const configuredPricing = computed(() =>
+	(props.paymentPurpose ?? 'credit_purchase') === 'credit_purchase'
+	&& props.productCode === DEFAULT_SIGN_PRODUCT_CODE
+		? useConfiguredCreditOffer()
+		: ({ mode: 'product' } as const),
+)
+const offerCode = computed(() =>
+	configuredPricing.value.mode === 'offer' ? configuredPricing.value.offerCode : undefined,
+)
+const isMisconfigured = computed(() => configuredPricing.value.mode === 'misconfigured')
 
 // track PaymentStep state to prevent closing during critical phases
 const currentState = ref<PaymentState>('idle')
@@ -271,6 +300,13 @@ function onPaymentRuntimeInvalid() {
 
 
 <style lang="scss" scoped>
+.payment-modal-error {
+	padding: 24px 8px;
+	text-align: center;
+	font-size: 14px;
+	color: var(--color-text-maxcontrast);
+}
+
 .payment-modal-loading {
 	display: flex;
 	align-items: center;

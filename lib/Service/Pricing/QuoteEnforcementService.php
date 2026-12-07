@@ -13,6 +13,7 @@ use OCA\Libresign\Exception\Pricing\InvalidQuantityException;
 use OCA\Libresign\Exception\Pricing\PricingIntegrityException;
 use OCA\Libresign\Exception\Quote\InvalidPurchaseIntentException;
 use OCA\Libresign\Exception\Quote\OfferNotFoundException;
+use OCA\Libresign\Exception\Quote\OfferPurchasesDisabledException;
 use OCA\Libresign\Exception\Quote\OfferUnavailableException;
 use OCA\Libresign\Exception\Quote\QuoteChangedException;
 use OCA\Libresign\Exception\Quote\QuoteExpiredException;
@@ -28,17 +29,24 @@ use Psr\Log\LoggerInterface;
  * are re-resolved from the Offer here, and any difference from the token stops
  * the purchase so the customer can review a fresh quote. Offer purchases are
  * limited to credit purchases for now.
+ *
+ * Offer-priced charging is only available while `pricing_engine_authoritative`
+ * is on. This is the single place an explicit Offer identity becomes a charge,
+ * so the switch is enforced here and an Offer identity never falls back to
+ * legacy Product pricing.
  */
 class QuoteEnforcementService {
 	public function __construct(
 		private OfferResolver $offers,
 		private PricingEngine $engine,
 		private QuoteTokenService $tokens,
+		private PricingParityService $parity,
 		private LoggerInterface $logger,
 	) {
 	}
 
 	/**
+	 * @throws OfferPurchasesDisabledException
 	 * @throws InvalidPurchaseIntentException
 	 * @throws QuoteExpiredException
 	 * @throws QuoteChangedException
@@ -47,6 +55,15 @@ class QuoteEnforcementService {
 	 * @throws PricingIntegrityException
 	 */
 	public function authorise(StartPaymentDTO $dto): OfferPurchase {
+		if (!$this->parity->isEngineAuthoritative()) {
+			$this->logger->warning('[Quote] Offer purchase refused: pricing engine is not authoritative', [
+				'user_id' => $dto->userId,
+				'offer_id' => $dto->offerId,
+				'offer_code' => $dto->offerCode,
+			]);
+			throw new OfferPurchasesDisabledException('Offer purchases are not enabled');
+		}
+
 		$intent = PurchaseIntent::forInitiation(
 			$dto->offerId,
 			$dto->offerCode,

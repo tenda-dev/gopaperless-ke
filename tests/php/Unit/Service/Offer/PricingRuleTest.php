@@ -40,7 +40,7 @@ final class PricingRuleTest extends \OCA\Libresign\Tests\Unit\TestCase {
 
 	public function testGraduatedFloorsOnceOnTheTotal(): void {
 		// Each tier contributes 0.5; flooring per tier would give 0.
-		$rule = PricingRule::fromInput('{"type":"tiered","tiers":[{"minQty":1,"maxQty":1,"percentBps":5000},{"minQty":2,"maxQty":2,"percentBps":5000}]}');
+		$rule = PricingRule::fromInput('{"type":"tiered","strategy":"GRADUATED","tiers":[{"minQty":1,"maxQty":1,"percentBps":5000},{"minQty":2,"maxQty":2,"percentBps":5000}]}');
 
 		$this->assertSame(1, $rule->discountFor(2, 1));
 	}
@@ -59,17 +59,43 @@ final class PricingRuleTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->assertSame(500, PricingRule::fromInput('{"type":"flat","flatAmount":500}')->discountFor(4, self::UNIT));
 	}
 
-	public function testOmittedStrategyIsWrittenOutAsGraduated(): void {
-		$json = PricingRule::fromInput('{"type":"tiered","tiers":' . self::TIERS . '}')->toJson();
+	#[DataProvider('explicitStrategies')]
+	public function testAnExplicitStrategyIsWrittenOutAndSurvivesPublication(string $strategy): void {
+		$json = PricingRule::fromInput('{"type":"tiered","strategy":"' . $strategy . '","tiers":' . self::TIERS . '}')->toJson();
 
-		$this->assertSame('{"type":"tiered","strategy":"GRADUATED","tiers":' . self::TIERS . '}', $json);
+		$this->assertSame('{"type":"tiered","strategy":"' . $strategy . '","tiers":' . self::TIERS . '}', $json);
 		$this->assertSame($json, PricingRule::fromPublished($json)->toJson());
 	}
 
-	public function testPublishedRuleWithoutStrategyIsRejected(): void {
+	public static function explicitStrategies(): array {
+		return ['graduated' => ['GRADUATED'], 'whole order' => ['WHOLE_ORDER']];
+	}
+
+	public function testANewTieredRuleWithoutAStrategyIsRefusedNotDefaulted(): void {
+		$this->expectException(InvalidOfferTermsException::class);
+		$this->expectExceptionMessage('explicit strategy');
+
+		PricingRule::fromInput('{"type":"tiered","tiers":' . self::TIERS . '}');
+	}
+
+	public function testPublishedRuleWithoutStrategyIsStillRejected(): void {
+		// Reading is unchanged: publication always writes the strategy, so a
+		// published rule that lacks one is corrupt, never silently priced.
 		$this->expectException(InvalidOfferTermsException::class);
 
 		PricingRule::fromPublished('{"type":"tiered","tiers":' . self::TIERS . '}');
+	}
+
+	#[DataProvider('explicitStrategies')]
+	public function testPublishedRulesPriceExactlyAsBefore(string $strategy): void {
+		$json = '{"type":"tiered","strategy":"' . $strategy . '","tiers":' . self::TIERS . '}';
+
+		foreach ([1, 7, 20, 49, 50] as $quantity) {
+			$this->assertSame(
+				PricingRule::fromInput($json)->discountFor($quantity, self::UNIT),
+				PricingRule::fromPublished($json)->discountFor($quantity, self::UNIT),
+			);
+		}
 	}
 
 	#[DataProvider('invalidRules')]
@@ -99,7 +125,7 @@ final class PricingRuleTest extends \OCA\Libresign\Tests\Unit\TestCase {
 			'null strategy' => $tiered('[' . $tier . ']', '"strategy":null,'),
 			'no tiers' => $tiered('[]'),
 			'tiers not a list' => $tiered('{"a":' . $tier . '}'),
-			'flat tier, default graduated' => $tiered('[{"minQty":1,"maxQty":5,"flatAmount":100}]'),
+			'tiers without any strategy' => $tiered('[' . $tier . ']'),
 			'flat tier, explicit graduated' => $tiered('[{"minQty":1,"maxQty":5,"flatAmount":100}]', '"strategy":"GRADUATED",'),
 			'both discount keys' => $tiered('[{"minQty":1,"maxQty":5,"percentBps":1,"flatAmount":1}]'),
 			'neither discount key' => $tiered('[{"minQty":1,"maxQty":5}]'),

@@ -41,6 +41,7 @@ use OCA\Libresign\Service\Payment\PaymentRepository;
 use OCA\Libresign\Service\Payment\PaymentResponseFactory;
 use OCA\Libresign\Service\Payment\PaymentRoutingService;
 use OCA\Libresign\Service\Payment\ProviderAmountNormaliser;
+use OCA\Libresign\Exception\Quote\OfferPurchasesDisabledException;
 use OCA\Libresign\Service\Pricing\OfferPurchase;
 use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\Pricing\QuoteEnforcementService;
@@ -362,6 +363,19 @@ final class PaymentInitiationServiceTest extends TestCase {
 		$this->paymentRepository->expects($this->never())->method('findLatestPendingCreditPurchaseByUserId');
 
 		$this->expectException(QuoteChangedException::class);
+		$this->service->startPayment($this->offerDto());
+	}
+
+	public function testARefusedOfferNeverFallsBackToLegacyProductPricing(): void {
+		// pricing_engine_authoritative OFF: enforcement refuses the explicit Offer.
+		// Nothing downstream may run, in particular not the legacy Product path.
+		$this->quoteEnforcement->method('authorise')->willThrowException(new OfferPurchasesDisabledException('Offer purchases are not enabled'));
+		$this->productService->expects($this->never())->method('getDefaultByCode');
+		$this->pricingParity->expects($this->never())->method('resolveLegacyPurchase');
+		$this->routingService->expects($this->never())->method('resolveCard');
+		$this->paymentFactory->expects($this->never())->method('createPayment');
+
+		$this->expectException(OfferPurchasesDisabledException::class);
 		$this->service->startPayment($this->offerDto());
 	}
 

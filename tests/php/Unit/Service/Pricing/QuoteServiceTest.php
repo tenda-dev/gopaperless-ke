@@ -16,6 +16,7 @@ use OCA\Libresign\Enum\PaymentFlowMode;
 use OCA\Libresign\Enum\PaymentMethod;
 use OCA\Libresign\Enum\PaymentProvider;
 use OCA\Libresign\Enum\ResolutionConfidence;
+use OCA\Libresign\Service\Offer\CanonicalOfferProvisioner;
 use OCA\Libresign\Service\Payment\AmountResolver;
 use OCA\Libresign\Service\Payment\DTO\AutoChargeDTO;
 use OCA\Libresign\Service\Payment\DTO\FxEngineResultDTO;
@@ -47,6 +48,7 @@ final class QuoteServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 	private ProductService&MockObject $products;
 	private QuoteTokenService $tokens;
 	private QuoteService $service;
+	private CanonicalOfferProvisioner&\PHPUnit\Framework\MockObject\MockObject $canonical;
 
 	public function setUp(): void {
 		parent::setUp();
@@ -69,6 +71,7 @@ final class QuoteServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 
 		$this->service = new QuoteService(
 			new OfferResolver($offers, $versions, $time),
+			$this->canonical = $this->createMock(CanonicalOfferProvisioner::class),
 			new ImplicitOfferResolver($this->products),
 			new PricingEngine(new AmountResolver(), $time),
 			$this->tokens,
@@ -90,6 +93,40 @@ final class QuoteServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$array = $result->toArray();
 		$this->assertSame(['id' => 7, 'code' => 'PACK_50', 'quantityModel' => 'FLEXIBLE', 'minQuantity' => 5, 'maxQuantity' => 100, 'quantityStep' => 5], $array['offer']);
 		$this->assertNull($array['quote']);
+	}
+
+	public function testAnExplicitCanonicalOfferCodeProvisionsThatOneOfferBeforeResolving(): void {
+		$this->canonical->expects($this->once())->method('ensure')->with('SIGN_DOCUMENT_DISCOUNTED');
+
+		try {
+			$this->service->quote(PurchaseIntent::forQuote(null, 'SIGN_DOCUMENT_DISCOUNTED', null, 10), null, null, null);
+		} catch (\OCA\Libresign\Exception\Quote\QuoteException) {
+			// Resolution outcome is the resolver's concern; only the provisioning call is asserted.
+		}
+	}
+
+	public function testANonCanonicalOfferIdentityNeverProvisions(): void {
+		$this->canonical->expects($this->never())->method('ensure');
+
+		$this->service->quote(PurchaseIntent::forQuote(7, null, null, 10), null, null, null);
+		try {
+			$this->service->quote(PurchaseIntent::forQuote(null, 'PACK_50', null, 10), null, null, null);
+		} catch (\OCA\Libresign\Exception\Quote\QuoteException) {
+		}
+	}
+
+	public function testAProductOnlyQuoteNeverProvisions(): void {
+		$this->canonical->expects($this->never())->method('ensure');
+		$product = new Product();
+		$product->setCode('SIGN_DOCUMENT');
+		$product->setAmount(10000);
+		$product->setCurrency('KES');
+		$product->setUses(1);
+		$this->products->method('getDefaultByCode')->willReturn($product);
+
+		$result = $this->service->quote(PurchaseIntent::forQuote(null, null, 'SIGN_DOCUMENT', 3), null, null, null);
+
+		$this->assertNull($result->token);
 	}
 
 	public function testQuantityDefaultsToTheOffersMinimum(): void {

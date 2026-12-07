@@ -30,7 +30,7 @@ final class OfferVersionValidatorTest extends \OCA\Libresign\Tests\Unit\TestCase
 			'fixed ignores step' => [self::terms(OfferType::FIXED, 5, 5, step: 0)],
 			'one minor unit short of free' => [self::terms(OfferType::FIXED, 1, 1, '{"type":"flat","flatAmount":7999}')],
 			'100% tier no permitted quantity reaches' => [self::terms(OfferType::FLEXIBLE, 10, 20, self::wholeOrder('{"minQty":11,"maxQty":14,"percentBps":10000}'), step: 5)],
-			'graduated 100% after a paid unit' => [self::terms(OfferType::FLEXIBLE, 1, 10, '{"type":"tiered","tiers":[{"minQty":2,"maxQty":null,"percentBps":10000}]}')],
+			'graduated 100% after a paid unit' => [self::terms(OfferType::FLEXIBLE, 1, 10, '{"type":"tiered","strategy":"GRADUATED","tiers":[{"minQty":2,"maxQty":null,"percentBps":10000}]}')],
 		];
 	}
 
@@ -57,7 +57,7 @@ final class OfferVersionValidatorTest extends \OCA\Libresign\Tests\Unit\TestCase
 			'flat above base at minimum only' => [self::terms(OfferType::FLEXIBLE, 1, 50, '{"type":"flat","flatAmount":9000}')],
 			'100% tier reached mid range' => [self::terms(OfferType::FLEXIBLE, 1, 100, self::wholeOrder('{"minQty":40,"maxQty":60,"percentBps":10000}'))],
 			'flat tier above base at its first quantity' => [self::terms(OfferType::FLEXIBLE, 1, 100, self::wholeOrder('{"minQty":10,"maxQty":null,"flatAmount":80000}'))],
-			'graduated free at minimum' => [self::terms(OfferType::FLEXIBLE, 1, 10, '{"type":"tiered","tiers":[{"minQty":1,"maxQty":3,"percentBps":10000}]}')],
+			'graduated free at minimum' => [self::terms(OfferType::FLEXIBLE, 1, 10, '{"type":"tiered","strategy":"GRADUATED","tiers":[{"minQty":1,"maxQty":3,"percentBps":10000}]}')],
 		];
 	}
 

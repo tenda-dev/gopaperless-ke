@@ -17,8 +17,10 @@ use OCA\Libresign\Service\IdentifyMethodService;
 use OCA\Libresign\Service\Operations\Analytics\OperationsAccessService;
 use OCA\Libresign\Service\Operations\Analytics\Report\PeriodReportService;
 use OCA\Libresign\Service\Operations\Analytics\Report\PeriodSchedule;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\Payment\MnoRoutingRegistry;
 use OCA\Libresign\Service\Payment\PhoneOverrideAdminService;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\SignatureBackgroundService;
 use OCA\Libresign\Service\SignatureProfile\SignatureProfileService;
 use OCA\Libresign\Service\SignatureTextService;
@@ -45,6 +47,9 @@ final class AdminTest extends \OCA\Libresign\Tests\Unit\TestCase {
 	private DocMdpConfigService&MockObject $docMdpConfigService;
 	private UserOidcProviderService&MockObject $userOidcProviderService;
 	private PeriodReportService&MockObject $periodReportService;
+	private CampaignAccessService&MockObject $campaignAccess;
+	private PricingParityService&MockObject $pricingParity;
+	private \OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings&MockObject $creditPurchaseOffer;
 	public function setUp(): void {
 		$this->initialState = $this->createMock(IInitialState::class);
 		$this->identifyMethodService = $this->createMock(IdentifyMethodService::class);
@@ -57,6 +62,9 @@ final class AdminTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->docMdpConfigService = $this->createMock(DocMdpConfigService::class);
 		$this->userOidcProviderService = $this->createMock(UserOidcProviderService::class);
 		$this->periodReportService = $this->createMock(PeriodReportService::class);
+		$this->campaignAccess = $this->createMock(CampaignAccessService::class);
+		$this->pricingParity = $this->createMock(PricingParityService::class);
+		$this->creditPurchaseOffer = $this->createMock(\OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings::class);
 		$this->admin = new Admin(
 			$this->initialState,
 			$this->identifyMethodService,
@@ -74,6 +82,9 @@ final class AdminTest extends \OCA\Libresign\Tests\Unit\TestCase {
 			$this->userOidcProviderService,
 			$this->createMock(OperationsAccessService::class),
 			$this->periodReportService,
+			$this->campaignAccess,
+			$this->pricingParity,
+			$this->creditPurchaseOffer,
 		);
 	}
 
@@ -232,5 +243,46 @@ final class AdminTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->assertTrue($provided['operations_email_reports_admin_enabled']);
 		$this->assertSame(PeriodSchedule::default()->toArray(), $provided['operations_email_reports_admin_schedule']);
 		$this->assertNull($provided['operations_email_reports_admin_next']);
+	}
+
+	public function testGetFormProvidesTheRawCampaignsSwitchAndPricingAuthorityStatus(): void {
+		$provided = [];
+		$this->initialState
+			->method('provideInitialState')
+			->willReturnCallback(function (string $key, mixed $value) use (&$provided): void {
+				$provided[$key] = $value;
+			});
+		$this->campaignAccess->method('isEnabled')->willReturn(true);
+		$this->pricingParity->method('isEngineAuthoritative')->willReturn(false);
+		$this->creditPurchaseOffer->method('getConfiguredCode')->willReturn('SIGN_DOCUMENT_DISCOUNTED');
+		$this->periodReportService->method('getSchedule')->willReturn(PeriodSchedule::default());
+
+		$engine = $this->createMock(\OCA\Libresign\Handler\CertificateEngine\AEngineHandler::class);
+		$engine->method('getName')->willReturn('JSignPdf');
+		$this->certificateEngineFactory->method('getEngine')->willReturn($engine);
+		$this->signatureTextService->method('parse')->willReturn(['parsed' => '']);
+		$this->signatureTextService->method('getDefaultTemplate')->willReturn('');
+		$this->signatureTextService->method('getDefaultTemplateFontSize')->willReturn(8.0);
+		$this->signatureTextService->method('getSignatureFontSize')->willReturn(8.0);
+		$this->signatureTextService->method('getFullSignatureHeight')->willReturn(100.0);
+		$this->signatureTextService->method('getFullSignatureWidth')->willReturn(200.0);
+		$this->signatureTextService->method('getTemplateFontSize')->willReturn(8.0);
+		$this->signatureTextService->method('getTemplate')->willReturn('');
+		$this->identifyMethodService->method('getIdentifyMethodsSettings')->willReturn([]);
+		$this->signatureBackgroundService->method('getSignatureBackgroundType')->willReturn('');
+		$this->footerService->method('getTemplateVariablesMetadata')->willReturn([]);
+		$this->footerService->method('getTemplate')->willReturn('');
+		$this->footerService->method('isDefaultTemplate')->willReturn(true);
+		$this->docMdpConfigService->method('getConfig')->willReturn([]);
+
+		$this->admin->getForm();
+
+		// The raw switch, read through the same reader the application uses.
+		$this->assertTrue($provided['campaigns_admin_enabled']);
+		$this->assertFalse($provided['pricing_engine_authoritative']);
+		// The Offer choice is independent of the authority switch: OFF does not hide or reset it.
+		$this->assertSame('SIGN_DOCUMENT_DISCOUNTED', $provided['credit_purchase_offer_code']);
+		// The effective-access key belongs to the main app shell, never to this page.
+		$this->assertArrayNotHasKey('campaigns_enabled', $provided);
 	}
 }

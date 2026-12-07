@@ -4,6 +4,7 @@
 -->
 <template>
 	<form class="offer-terms" novalidate @submit.prevent="submit">
+		<div v-show="step === 'edit'" class="offer-terms__fields">
 		<div class="offer-terms__grid">
 			<GpFormRow :label="t('libresign', 'Quantity model')" for-id="terms-model">
 				<GpSelect id="terms-model" v-model="draft.quantityModel" :options="modelOptions" />
@@ -45,7 +46,12 @@
 				</template>
 			</GpFormRow>
 		</div>
-		<GpFormRow v-if="draft.pricingType === 'tiered'" :label="t('libresign', 'Tiered rule (JSON)')" for-id="terms-tiers" :hint="t('libresign', 'Validated by the server when you publish.')" :error="errors.tiersJson">
+		<GpFormRow v-if="draft.pricingType === 'tiered'" :label="t('libresign', 'Tier strategy')" for-id="terms-strategy" :hint="strategyHint" :error="errors.strategy">
+			<template #default="{ describedBy, invalid }">
+				<GpSelect id="terms-strategy" v-model="draft.strategy" :options="strategyOptions" :invalid="invalid" :described-by="describedBy" />
+			</template>
+		</GpFormRow>
+		<GpFormRow v-if="draft.pricingType === 'tiered'" :label="t('libresign', 'Tiers (JSON array)')" for-id="terms-tiers" :hint="t('libresign', 'Validated by the server when you publish.')" :error="errors.tiersJson">
 			<template #default="{ describedBy, invalid }">
 				<textarea
 					id="terms-tiers"
@@ -65,6 +71,16 @@
 			:discard-label="t('libresign', 'Discard')"
 			@save="submit"
 			@discard="reset" />
+		</div>
+		<!-- Confirmation lives inside the same dialog: a second modal would stack backdrops. -->
+		<section v-if="step === 'review'" class="offer-terms__review" data-test="publish-review" role="group" :aria-label="publishLabel">
+			<h3 class="offer-terms__review-title">{{ publishLabel }}</h3>
+			<p class="offer-terms__review-message">{{ confirmMessage }}</p>
+			<div class="offer-terms__review-actions">
+				<GpButton :disabled="saving" @click="step = 'edit'">{{ t('libresign', 'Keep editing') }}</GpButton>
+				<GpButton variant="primary" :loading="saving" data-test="confirm-publish" @click="publish">{{ t('libresign', 'Publish') }}</GpButton>
+			</div>
+		</section>
 	</form>
 </template>
 
@@ -72,6 +88,7 @@
 import { t } from '@nextcloud/l10n'
 import { computed, reactive, ref, watch } from 'vue'
 
+import GpButton from '@/components/ui/GpButton.vue'
 import GpFormRow from '@/components/ui/GpFormRow.vue'
 import GpInput from '@/components/ui/GpInput.vue'
 import GpSelect from '@/components/ui/GpSelect.vue'
@@ -82,6 +99,7 @@ import {
 	describeChanges,
 	draftFromVersion,
 	formatMinor,
+	STRATEGY_HELP,
 	toPublishInput,
 	validateDraft,
 	type TermsDraft,
@@ -94,6 +112,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
 	(e: 'publish', terms: PublishInput): void
+	(e: 'dirty-change', dirty: boolean): void
 }>()
 
 const modelOptions = [
@@ -107,6 +126,12 @@ const ruleOptions = [
 	{ value: 'tiered', label: t('libresign', 'Tiered') },
 ]
 
+const strategyOptions = [
+	{ value: '', label: t('libresign', 'Choose a strategy…') },
+	{ value: 'WHOLE_ORDER', label: t('libresign', 'Whole order (volume pricing)') },
+	{ value: 'GRADUATED', label: t('libresign', 'Graduated') },
+]
+
 const base = computed(() => draftFromVersion(props.version))
 const draft = reactive<TermsDraft>({ ...base.value })
 const errors = ref<Record<string, string>>({})
@@ -117,19 +142,37 @@ watch(() => props.version?.id ?? null, reset)
 function reset() {
 	Object.assign(draft, base.value)
 	errors.value = {}
+	step.value = 'edit'
 }
 
 const changes = computed(() => describeChanges(draft, base.value))
+watch(() => changes.value.length > 0, dirty => emit('dirty-change', dirty))
 const publishLabel = computed(() => props.version === null
 	? t('libresign', 'Publish first version')
 	: t('libresign', 'Publish version {n}', { n: props.version.version + 1 }))
 const unitHint = computed(() => draft.unitAmount === null ? undefined : formatMinor(draft.unitAmount, draft.currency))
+
+const strategyHint = computed(() => draft.strategy
+	? STRATEGY_HELP[draft.strategy]
+	: t('libresign', 'Required. The same tiers price very differently under each strategy, so nothing is assumed.'))
+
+// Publishing is irreversible, so it is confirmed with what is about to change.
+const step = ref<'edit' | 'review'>('edit')
+const confirmMessage = computed(() => [
+	t('libresign', 'Published versions never change. This creates a new version and customers see its terms from now on; quotes already given keep the price they were given.'),
+	changes.value.length > 0 ? changes.value.join('; ') + '.' : '',
+].filter(Boolean).join(' '))
 
 function submit() {
 	errors.value = validateDraft(draft)
 	if (Object.keys(errors.value).length > 0) {
 		return
 	}
+	step.value = 'review'
+}
+
+function publish() {
+	step.value = 'edit'
 	emit('publish', toPublishInput(draft))
 }
 </script>
@@ -144,6 +187,19 @@ function submit() {
 		gap: 16px;
 		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 	}
+
+	&__fields { display: grid; gap: 16px; }
+
+	&__review {
+		display: grid;
+		gap: 12px;
+		padding: 16px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--tenda-radius-md, 8px);
+	}
+	&__review-title { margin: 0; font: 600 16px/1.3 'Space Grotesk', 'Inter', system-ui, sans-serif; }
+	&__review-message { margin: 0; font-size: 14px; line-height: 1.5; }
+	&__review-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 	&__json {
 		width: 100%;

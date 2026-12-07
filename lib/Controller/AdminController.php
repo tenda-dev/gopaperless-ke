@@ -19,6 +19,8 @@ use OCA\Libresign\Handler\CertificateEngine\CertificateEngineFactory;
 use OCA\Libresign\Handler\CertificateEngine\IEngineHandler;
 use OCA\Libresign\Helper\ConfigureCheckHelper;
 use OCA\Libresign\Service\Certificate\ValidateService;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\CertificatePolicyService;
 use OCA\Libresign\Service\DocMdp\ConfigService as DocMdpConfigService;
 use OCA\Libresign\Service\FooterService;
@@ -36,11 +38,13 @@ use OCA\Libresign\Settings\Admin;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use OCP\AppFramework\Http\Attribute\PasswordConfirmationRequired;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\FileDisplayResponse;
 use OCP\Files\SimpleFS\InMemoryFile;
+use OCP\Exceptions\AppConfigTypeConflictException;
 use OCP\IAppConfig;
 use OCP\IEventSource;
 use OCP\IEventSourceFactory;
@@ -1558,6 +1562,101 @@ class AdminController extends AEnvironmentAwareController {
 		return new DataResponse([
 			'message' => $this->l10n->t('Onboarding recovery settings saved'),
 		]);
+	}
+
+	/**
+	 * Switch Campaigns (the growth campaign and referral surface) on or off.
+	 *
+	 * This writes the raw administrator setting `campaigns_enabled`. It is not
+	 * a grant of access: who may manage campaigns still comes from
+	 * CampaignAccessService (a Nextcloud admin or a `campaign_managers`
+	 * member), and every campaign endpoint keeps asserting it. While the
+	 * switch is off no new conversions qualify and pending-conversion recovery
+	 * is a no-op; rewards that already qualified keep reconciling.
+	 *
+	 * Deliberately not #[NoAdminRequired]: the framework's admin gate is the
+	 * authorisation. `enabled` must be sent explicitly so an empty request can
+	 * never be read as a decision.
+	 *
+	 * @param bool|null $enabled Whether Campaigns are enabled
+	 * @return DataResponse<Http::STATUS_OK, array{message: string, enabled: bool}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, LibresignMessageResponse, array{}>
+	 *
+	 * 200: Campaigns setting saved
+	 * 400: `enabled` missing
+	 */
+	#[NoCSRFRequired]
+	#[PasswordConfirmationRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/{apiVersion}/admin/campaigns/config', requirements: ['apiVersion' => '(v1)'])]
+	public function setCampaignsConfig(?bool $enabled = null): DataResponse {
+		if ($enabled === null) {
+			return new DataResponse([
+				'status' => 'error',
+				'message' => $this->l10n->t('Specify whether Campaigns are enabled.'),
+			], Http::STATUS_BAD_REQUEST);
+		}
+
+		$this->writeBoolConfig(CampaignAccessService::CONFIG_ENABLED, $enabled);
+
+		return new DataResponse([
+			'message' => $this->l10n->t('Campaigns setting saved'),
+			'enabled' => $enabled,
+		]);
+	}
+
+	/**
+	 * Switch which pricing model decides customer charges.
+	 *
+	 * OFF (the default): purchases are priced from the Product and an explicit
+	 * Offer identity is refused at payment initiation. ON: published Offer
+	 * terms are authoritative for quotes and charges. This is the only switch;
+	 * it governs charging, not whether Offers can be authored or published.
+	 *
+	 * Admin-only by the framework gate (no #[NoAdminRequired]) and gated by a
+	 * recent password confirmation on the server, not only by the client
+	 * prompt. `authoritative` must be sent explicitly so an empty request can
+	 * never be read as a decision.
+	 *
+	 * @param bool|null $authoritative Whether published Offer terms decide charges
+	 * @return DataResponse<Http::STATUS_OK, array{message: string, authoritative: bool}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, LibresignMessageResponse, array{}>
+	 *
+	 * 200: Pricing authority saved
+	 * 400: `authoritative` missing
+	 */
+	#[NoCSRFRequired]
+	#[PasswordConfirmationRequired]
+	#[ApiRoute(verb: 'POST', url: '/api/{apiVersion}/admin/pricing/authority', requirements: ['apiVersion' => '(v1)'])]
+	public function setPricingAuthority(?bool $authoritative = null): DataResponse {
+		if ($authoritative === null) {
+			return new DataResponse([
+				'status' => 'error',
+				'message' => $this->l10n->t('Specify whether Offer pricing is authoritative.'),
+			], Http::STATUS_BAD_REQUEST);
+		}
+
+		$this->writeBoolConfig(PricingParityService::CONFIG_ENGINE_AUTHORITATIVE, $authoritative);
+
+		// A change of charging authority is an audit event.
+		$this->logger->warning('[Pricing] pricing_engine_authoritative changed', [
+			'authoritative' => $authoritative,
+			'user' => $this->userSession->getUser()?->getUID(),
+		]);
+
+		return new DataResponse([
+			'message' => $this->l10n->t('Pricing authority saved'),
+			'authoritative' => $authoritative,
+		]);
+	}
+
+	private function writeBoolConfig(string $key, bool $value): void {
+		try {
+			$this->appConfig->setValueBool(Application::APP_ID, $key, $value);
+		} catch (AppConfigTypeConflictException) {
+			// The key was written as another type (for example a string through
+			// occ), which the readers treat as "off". Re-type it so the setting
+			// the form shows is the setting the application reads.
+			$this->appConfig->deleteKey(Application::APP_ID, $key);
+			$this->appConfig->setValueBool(Application::APP_ID, $key, $value);
+		}
 	}
 
 	/**

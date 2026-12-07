@@ -23,6 +23,7 @@ use OCA\Libresign\Enum\ResolutionConfidence;
 use OCA\Libresign\Exception\Quote\OfferUnavailableException;
 use OCA\Libresign\Exception\Quote\QuoteChangedException;
 use OCA\Libresign\Exception\Quote\QuoteExpiredException;
+use OCA\Libresign\Service\Offer\CanonicalOfferProvisioner;
 use OCA\Libresign\Service\Payment\AmountResolver;
 use OCA\Libresign\Service\Payment\DTO\FxEngineResultDTO;
 use OCA\Libresign\Service\Payment\DTO\MnoRoutingResultDTO;
@@ -34,6 +35,7 @@ use OCA\Libresign\Service\Pricing\ImplicitOfferResolver;
 use OCA\Libresign\Service\Pricing\OfferResolver;
 use OCA\Libresign\Service\Pricing\PricingEngine;
 use OCA\Libresign\Service\Pricing\PurchaseIntent;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\Pricing\QuoteEnforcementService;
 use OCA\Libresign\Service\Pricing\QuoteService;
 use OCA\Libresign\Service\Pricing\QuoteTokenService;
@@ -91,6 +93,7 @@ final class CommercialLifecycleTest extends \OCA\Libresign\Tests\Unit\TestCase {
 
 		$this->quotes = new QuoteService(
 			$resolver,
+			$this->createMock(CanonicalOfferProvisioner::class),
 			new ImplicitOfferResolver($this->products),
 			$engine,
 			$tokens,
@@ -100,7 +103,11 @@ final class CommercialLifecycleTest extends \OCA\Libresign\Tests\Unit\TestCase {
 			new AmountResolver(),
 			$logger,
 		);
-		$this->enforcement = new QuoteEnforcementService($resolver, $engine, $tokens, $logger);
+		// The lifecycle is exercised with Offer charging authorised; the OFF state
+		// is covered by QuoteEnforcementServiceTest and PaymentInitiationServiceTest.
+		$parity = $this->createMock(PricingParityService::class);
+		$parity->method('isEngineAuthoritative')->willReturn(true);
+		$this->enforcement = new QuoteEnforcementService($resolver, $engine, $tokens, $parity, $logger);
 
 		$this->routing->method('resolveCard')->willReturn(new MnoRoutingResultDTO(
 			capability: PaymentCapability::CARD,

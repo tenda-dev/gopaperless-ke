@@ -28,7 +28,6 @@ final class PricingRule {
 	private const TYPE_TIERED = 'tiered';
 
 	private const BPS_SCALE = 10000;
-	private const DEFAULT_STRATEGY = TierStrategy::GRADUATED;
 
 	/**
 	 * @param list<Tier> $tiers
@@ -43,19 +42,24 @@ final class PricingRule {
 	}
 
 	/**
-	 * Parse a rule being configured. A tiered rule without a strategy gets the
-	 * default, which toJson() then writes out explicitly.
+	 * Parse a rule being authored for publication. A tiered rule must name its
+	 * strategy: GRADUATED and WHOLE_ORDER price the same tiers very differently,
+	 * so an omission is refused rather than published under an implicit default.
+	 * toJson() writes the strategy out explicitly.
+	 *
+	 * @throws InvalidOfferTermsException
 	 */
 	public static function fromInput(string $json): self {
-		return self::parse($json, self::DEFAULT_STRATEGY);
+		return self::parse($json);
 	}
 
 	/**
 	 * Parse a rule read from a published version. The strategy must be present,
-	 * so that changing the default cannot reprice existing terms.
+	 * which publication guarantees by writing it out explicitly, so that no
+	 * default can ever reprice existing terms.
 	 */
 	public static function fromPublished(string $json): self {
-		return self::parse($json, null);
+		return self::parse($json);
 	}
 
 	public function toJson(): string {
@@ -154,7 +158,7 @@ final class PricingRule {
 		return 0;
 	}
 
-	private static function parse(string $json, ?TierStrategy $defaultStrategy): self {
+	private static function parse(string $json): self {
 		try {
 			// Decoded as objects so that a JSON array cannot pass for an object.
 			$data = json_decode($json, false, 16, JSON_THROW_ON_ERROR);
@@ -178,7 +182,7 @@ final class PricingRule {
 
 			case self::TYPE_TIERED:
 				self::assertKeys($data, ['type', 'strategy', 'tiers'], 'Tiered rule');
-				$strategy = self::strategy($data, $defaultStrategy);
+				$strategy = self::strategy($data);
 				return new self(
 					self::TYPE_TIERED,
 					strategy: $strategy,
@@ -190,14 +194,11 @@ final class PricingRule {
 		}
 	}
 
-	private static function strategy(array $data, ?TierStrategy $default): TierStrategy {
-		if (!array_key_exists('strategy', $data) && $default !== null) {
-			return $default;
-		}
+	private static function strategy(array $data): TierStrategy {
 		$value = $data['strategy'] ?? null;
 		$strategy = is_string($value) ? TierStrategy::tryFrom($value) : null;
 		if ($strategy === null) {
-			throw new InvalidOfferTermsException('Tier strategy must be GRADUATED or WHOLE_ORDER');
+			throw new InvalidOfferTermsException('Tiered pricing requires an explicit strategy: GRADUATED or WHOLE_ORDER');
 		}
 
 		return $strategy;

@@ -17,6 +17,7 @@ use OCA\Libresign\Enum\PaymentMethod;
 use OCA\Libresign\Enum\PaymentPurpose;
 use OCA\Libresign\Exception\Pricing\PricingIntegrityException;
 use OCA\Libresign\Exception\Quote\InvalidPurchaseIntentException;
+use OCA\Libresign\Exception\Quote\OfferPurchasesDisabledException;
 use OCA\Libresign\Exception\Quote\OfferUnavailableException;
 use OCA\Libresign\Exception\Quote\QuoteChangedException;
 use OCA\Libresign\Exception\Quote\QuoteExpiredException;
@@ -25,6 +26,7 @@ use OCA\Libresign\Service\Payment\DTO\FxEngineResultDTO;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentDTO;
 use OCA\Libresign\Service\Pricing\OfferResolver;
 use OCA\Libresign\Service\Pricing\PricingEngine;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\Pricing\QuoteEnforcementService;
 use OCA\Libresign\Service\Pricing\QuoteTokenService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -40,6 +42,8 @@ final class QuoteEnforcementServiceTest extends \OCA\Libresign\Tests\Unit\TestCa
 	private OfferMapper&MockObject $offers;
 	private OfferVersionMapper&MockObject $versions;
 	private QuoteEnforcementService $enforcement;
+	private PricingParityService&MockObject $parity;
+	private bool $authoritative = true;
 	private QuoteTokenService $tokens;
 	private PricingEngine $engine;
 	private Offer $offer;
@@ -60,10 +64,15 @@ final class QuoteEnforcementServiceTest extends \OCA\Libresign\Tests\Unit\TestCa
 
 		$this->tokens = new QuoteTokenService($config, $appConfig, $time);
 		$this->engine = new PricingEngine(new AmountResolver(), $time);
+		// The charging authority switch is ON unless a test says otherwise, so
+		// every pre-existing expectation still describes the authoritative path.
+		$this->parity = $this->createMock(PricingParityService::class);
+		$this->parity->method('isEngineAuthoritative')->willReturnCallback(fn () => $this->authoritative);
 		$this->enforcement = new QuoteEnforcementService(
 			new OfferResolver($this->offers, $this->versions, $time),
 			$this->engine,
 			$this->tokens,
+			$this->parity,
 			$this->createMock(LoggerInterface::class),
 		);
 
@@ -103,6 +112,45 @@ final class QuoteEnforcementServiceTest extends \OCA\Libresign\Tests\Unit\TestCa
 			offerVersionId: $versionId,
 			quoteToken: $token,
 		);
+	}
+
+	public function testAnExplicitOfferIsRefusedWhileThePricingEngineIsNotAuthoritative(): void {
+		// A perfectly valid, unchanged, correctly signed quote: the refusal is
+		// about the charging authority, not about the quote.
+		$token = $this->quotedToken($this->fixedVersion());
+		$this->authoritative = false;
+
+		$this->expectException(OfferPurchasesDisabledException::class);
+		$this->enforcement->authorise($this->dto($token));
+	}
+
+	public function testTheRefusalIsAnExplicitErrorNotAFallbackToLegacyPricing(): void {
+		$this->authoritative = false;
+
+		try {
+			$this->enforcement->authorise($this->dto($this->quotedToken($this->fixedVersion())));
+			$this->fail('An Offer identity must never authorise a charge while the engine is not authoritative');
+		} catch (OfferPurchasesDisabledException $e) {
+			$this->assertSame('OFFER_PURCHASES_DISABLED', $e->errorCode());
+			$this->assertSame(403, $e->httpStatus());
+		}
+	}
+
+	public function testTheSwitchIsCheckedBeforeAnythingAboutTheQuote(): void {
+		// No token and a wrong purpose would otherwise raise other errors; the
+		// disabled switch must win so the response never hints at the Offer.
+		$this->authoritative = false;
+
+		$this->expectException(OfferPurchasesDisabledException::class);
+		$this->enforcement->authorise($this->dto(null, purpose: PaymentPurpose::SIGN_REQUEST));
+	}
+
+	public function testAValidUnchangedQuotePassesOnceTheEngineIsAuthoritative(): void {
+		$this->authoritative = true;
+
+		$purchase = $this->enforcement->authorise($this->dto($this->quotedToken($this->fixedVersion())));
+
+		$this->assertSame(101, $purchase->pricing->offerVersionId);
 	}
 
 	public function testAValidUnchangedQuotePasses(): void {

@@ -145,8 +145,13 @@
 				class="credits-modal__error"
 				role="alert"
 			>
-				{{ quoteState.error.value?.message ?? 'Could not price this purchase.' }}
-				<button type="button" @click="quoteState.refresh()">Try again</button>
+				<template v-if="isOfferConfigurationError(quoteState.error.value)">
+					{{ OFFER_CONFIGURATION_MESSAGE }}
+				</template>
+				<template v-else>
+					{{ quoteState.error.value?.message ?? 'Could not price this purchase.' }}
+					<button type="button" @click="quoteState.refresh()">Try again</button>
+				</template>
 			</p>
 
 			<button
@@ -179,7 +184,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { mdiArrowRight } from '@mdi/js'
 import { useCreditSlider } from '@/composables/useCreditSlider'
 import { useQuote } from '@/payment/useQuote'
-import type { QuoteOfferTerms, QuoteResponse } from '@/payment/quote'
+import { isOfferConfigurationError, OFFER_CONFIGURATION_MESSAGE, type QuoteOfferTerms, type QuoteResponse } from '@/payment/quote'
 
 const props = withDefaults(defineProps<{
 	pricing: ProductPricing
@@ -195,6 +200,11 @@ const props = withDefaults(defineProps<{
 
 	/** Optional starting value; clamped into the valid range. */
 	initialQuantity?: number
+	/**
+	 * Price this Offer instead of the legacy product. Absent keeps the legacy
+	 * product quote. The two are never sent together.
+	 */
+	offerCode?: string | null
 }>(), {
 	minQuantity: 0,
 	maxQuantity: 100,
@@ -255,7 +265,9 @@ const {
 const quoteState = useQuote({
 	debounceMs: 250,
 	intent: () => ({
-		productCode: props.pricing.product.value?.code,
+		...(props.offerCode
+			? { offerCode: props.offerCode }
+			: { productCode: props.pricing.product.value?.code }),
 		quantity: quantity.value,
 	}),
 })

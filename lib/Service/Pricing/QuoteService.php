@@ -13,6 +13,7 @@ use OCA\Libresign\Enum\PaymentMethod;
 use OCA\Libresign\Enum\PaymentProvider;
 use OCA\Libresign\Exception\Pricing\InvalidQuantityException;
 use OCA\Libresign\Exception\Quote\QuoteException;
+use OCA\Libresign\Service\Offer\CanonicalOfferProvisioner;
 use OCA\Libresign\Service\Payment\AmountResolver;
 use OCA\Libresign\Service\Payment\DTO\FxEngineResultDTO;
 use OCA\Libresign\Service\Payment\DTO\MnoRoutingResultDTO;
@@ -31,6 +32,7 @@ use Psr\Log\LoggerInterface;
 class QuoteService {
 	public function __construct(
 		private OfferResolver $offers,
+		private CanonicalOfferProvisioner $canonicalOffers,
 		private ImplicitOfferResolver $implicitOffers,
 		private PricingEngine $engine,
 		private QuoteTokenService $tokens,
@@ -55,6 +57,11 @@ class QuoteService {
 		$resolved = null;
 
 		if ($intent->hasOfferIdentity()) {
+			// An explicit request for a canonical Offer provisions that one Offer if it
+			// is missing. Any other identity, and every Product-only quote, skips this.
+			if ($intent->offerCode !== null && CanonicalOfferProvisioner::isCanonical($intent->offerCode)) {
+				$this->canonicalOffers->ensure($intent->offerCode);
+			}
 			$resolved = $this->offers->resolve($intent);
 			$pricing = $this->engine->resolveOffer(
 				$resolved->offer,

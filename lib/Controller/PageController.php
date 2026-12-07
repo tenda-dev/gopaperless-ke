@@ -22,6 +22,8 @@ use OCA\Libresign\Middleware\Attribute\RequireSignRequestUuid;
 use OCA\Libresign\Service\AccountRecovery\PendingRecovery;
 use OCA\Libresign\Service\AccountService;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;
+use OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\DocMdp\ConfigService;
 use OCA\Libresign\Service\File\FileListService;
 use OCA\Libresign\Service\FileAccessService;
@@ -90,6 +92,8 @@ class PageController extends AEnvironmentPageAwareController {
 		private OperationsAccessService $operationsAccessService,
 		private PublicBrandedShellService $publicBrandedShell,
 		private CampaignAccessService $campaignAccessService,
+		private PricingParityService $pricingParityService,
+		private CreditPurchaseOfferSettings $creditPurchaseOffer,
 	) {
 		parent::__construct(
 			request: $request,
@@ -199,6 +203,12 @@ class PageController extends AEnvironmentPageAwareController {
 		// Visibility only (nav/route); the campaign endpoints enforce access server-side.
 		$this->initialState->provideInitialState('campaigns_enabled', $this->campaignAccessService->canManage($this->userSession->getUser()));
 		$this->initialState->provideInitialState('referral_invites_enabled', $this->campaignAccessService->isEnabled());
+
+		// Customer credit purchases sell the configured Offer only while Offer pricing is
+		// authoritative. The two are independent settings; the backend still enforces
+		// the authority switch on every quote and payment.
+		$this->initialState->provideInitialState('pricing_engine_authoritative', $this->pricingParityService->isEngineAuthoritative());
+		$this->initialState->provideInitialState('credit_purchase_offer_code', $this->creditPurchaseOffer->getConfiguredCode());
 
 		// Availability only; acceptance is read client-side from the ToS OCS endpoint.
 		$this->initialState->provideInitialState('tos_app_enabled', $this->appManager->isEnabledForUser('terms_of_service', $this->userSession->getUser()));

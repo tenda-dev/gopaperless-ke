@@ -11,25 +11,35 @@
 					<GpBadge>{{ offer.classification === 'CREDIT_PACK' ? t('libresign', 'Credit pack') : t('libresign', 'Promotional') }}</GpBadge>
 				</div>
 				<div class="offer-detail__actions">
-					<GpButton v-if="offer.status !== 'retired'" variant="danger" size="sm" :disabled="saving" @click="confirmRetire = true">
+					<GpButton v-if="offer.status !== 'retired'" variant="primary" size="sm" :disabled="saving" data-test="new-version" @click="emit('new-version')">
+						{{ offer.currentVersion ? t('libresign', 'New version') : t('libresign', 'Create first version') }}
+					</GpButton>
+					<GpButton v-if="offer.status !== 'retired'" variant="danger" size="sm" :disabled="saving" @click="emit('retire')">
 						{{ t('libresign', 'Retire') }}
 					</GpButton>
-					<GpButton variant="ghost" size="sm" @click="emit('close')">{{ t('libresign', 'Close') }}</GpButton>
 				</div>
 			</template>
+			<p class="offer-detail__lifecycle" data-test="lifecycle">{{ lifecycleNote }}</p>
 			<dl class="offer-detail__facts">
-				<div><dt>{{ t('libresign', 'Product') }}</dt><dd>{{ offer.productCode }}</dd></div>
-				<div><dt>{{ t('libresign', 'Live version') }}</dt><dd>{{ offer.currentVersion ? `v${offer.currentVersion.version}` : '—' }}</dd></div>
-				<div v-if="offer.startsAt"><dt>{{ t('libresign', 'Starts') }}</dt><dd>{{ offer.startsAt.slice(0, 10) }}</dd></div>
-				<div v-if="offer.endsAt"><dt>{{ t('libresign', 'Ends') }}</dt><dd>{{ offer.endsAt.slice(0, 10) }}</dd></div>
+				<div><dt>{{ t('libresign', 'Sells') }}</dt><dd>{{ productLabel(offer.productCode) }} <span class="offer-detail__code">({{ offer.productCode }})</span></dd></div>
+				<div><dt>{{ t('libresign', 'Live version') }}</dt><dd>{{ offer.currentVersion ? `v${offer.currentVersion.version}` : t('libresign', 'None published') }}</dd></div>
+				<div><dt>{{ t('libresign', 'Valid') }}</dt><dd data-test="validity">{{ describeValidity(offer.startsAt, offer.endsAt) }}</dd></div>
 			</dl>
 		</GpCard>
-
-		<GpCard v-if="offer.status !== 'retired'" :title="offer.currentVersion ? t('libresign', 'Revise terms') : t('libresign', 'Set terms')">
-			<p class="offer-detail__note">
-				{{ t('libresign', 'Published versions never change. Publishing creates the next version; earlier quotes keep the price they were given.') }}
-			</p>
-			<OfferTermsForm :version="offer.currentVersion" :saving="saving" @publish="terms => emit('publish', terms)" />
+		<GpCard v-if="offer.currentVersion" :title="t('libresign', 'Published terms · v{n}', { n: offer.currentVersion.version })">
+			<p class="offer-detail__note">{{ t('libresign', 'These terms are published and immutable. Customers are quoted from them.') }}</p>
+			<dl class="offer-detail__facts">
+				<div><dt>{{ t('libresign', 'Quantity') }}</dt><dd>{{ quantitySummary(offer.currentVersion) }}</dd></div>
+				<div><dt>{{ t('libresign', 'Unit price') }}</dt><dd>{{ formatMinor(offer.currentVersion.unitAmount, offer.currentVersion.currency) }}</dd></div>
+				<div><dt>{{ t('libresign', 'Pricing rule') }}</dt><dd data-test="published-rule">{{ describePricingRule(offer.currentVersion.pricingRule) }}</dd></div>
+				<div><dt>{{ t('libresign', 'Published') }}</dt><dd>{{ offer.currentVersion.publishedAt.slice(0, 10) }}</dd></div>
+			</dl>
+			<GpTable
+				v-if="liveTiers.length > 0"
+				class="offer-detail__tiers"
+				:columns="tierColumns"
+				:rows="liveTiers"
+				:caption="t('libresign', 'Published tiers')" />
 		</GpCard>
 
 		<GpCard :title="t('libresign', 'Version history')" flush>
@@ -42,31 +52,20 @@
 			</GpTable>
 		</GpCard>
 
-		<ConfirmDialog
-			v-model="confirmRetire"
-			:title="t('libresign', 'Retire this offer?')"
-			:message="t('libresign', 'It stops being purchasable. Its versions remain so past payments stay explainable.')"
-			:confirm-text="t('libresign', 'Retire')"
-			:cancel-text="t('libresign', 'Cancel')"
-			:loading="saving"
-			destructive
-			@confirm="onRetire" />
 	</div>
 </template>
 
 <script setup lang="ts">
 import { t } from '@nextcloud/l10n'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
-import ConfirmDialog from '@/components/Common/ConfirmDialog.vue'
 import GpBadge from '@/components/ui/GpBadge.vue'
 import GpButton from '@/components/ui/GpButton.vue'
 import GpCard from '@/components/ui/GpCard.vue'
 import GpTable from '@/components/ui/GpTable.vue'
-import type { OfferDto, OfferVersionDto, PublishInput } from '@/store/offerAdmin'
+import type { OfferDto, OfferVersionDto } from '@/store/offerAdmin'
 
-import OfferTermsForm from './OfferTermsForm.vue'
-import { describePricingRule, formatMinor } from './offerTerms'
+import { describePricingRule, describeTiers, describeValidity, formatMinor, productLabel } from './offerTerms'
 
 const props = defineProps<{
 	offer: OfferDto
@@ -75,12 +74,9 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-	(e: 'publish', terms: PublishInput): void
+	(e: 'new-version'): void
 	(e: 'retire'): void
-	(e: 'close'): void
 }>()
-
-const confirmRetire = ref(false)
 
 const statusTone = computed(() => ({ draft: 'neutral', active: 'success', retired: 'warning' } as const)[props.offer.status])
 const statusLabel = computed(() => ({
@@ -88,6 +84,28 @@ const statusLabel = computed(() => ({
 	active: t('libresign', 'Active'),
 	retired: t('libresign', 'Retired'),
 })[props.offer.status])
+
+const lifecycleNote = computed(() => {
+	if (props.offer.status === 'draft') {
+		return t('libresign', 'Draft: no version is published, so it is not on sale. Create its first version to put it on sale.')
+	}
+	if (props.offer.status === 'retired') {
+		return t('libresign', 'Retired: no longer purchasable. Its published versions stay on record.')
+	}
+	return t('libresign', 'Active: the live version is on sale. Terms never change in place; revising publishes the next version.')
+})
+
+const quantitySummary = (v: OfferVersionDto) => v.minQuantity === v.maxQuantity
+	? String(v.minQuantity)
+	: `${v.minQuantity}–${v.maxQuantity} (×${v.quantityStep})`
+
+const tierColumns = [
+	{ key: 'range', label: t('libresign', 'Quantity') },
+	{ key: 'rate', label: t('libresign', 'Discount') },
+]
+const liveTiers = computed(() => props.offer.currentVersion
+	? describeTiers(props.offer.currentVersion.pricingRule, props.offer.currentVersion.currency).map((tier, i) => ({ id: i, ...tier }))
+	: [])
 
 const historyColumns = [
 	{ key: 'version', label: t('libresign', 'Version') },
@@ -100,16 +118,11 @@ const historyColumns = [
 const historyRows = computed(() => props.versions.map(v => ({
 	id: v.id,
 	version: `v${v.version}${v.id === props.offer.currentVersionId ? ' · ' + t('libresign', 'live') : ''}`,
-	quantity: v.minQuantity === v.maxQuantity ? String(v.minQuantity) : `${v.minQuantity}–${v.maxQuantity} (×${v.quantityStep})`,
+	quantity: quantitySummary(v),
 	unitPrice: formatMinor(v.unitAmount, v.currency),
 	rule: describePricingRule(v.pricingRule),
 	publishedAt: v.publishedAt.slice(0, 10),
 })))
-
-function onRetire() {
-	confirmRetire.value = false
-	emit('retire')
-}
 </script>
 
 <style scoped lang="scss">
@@ -130,5 +143,8 @@ function onRetire() {
 	}
 
 	&__note { margin: 0 0 16px; color: var(--color-text-maxcontrast); font-size: 13px; }
+	&__lifecycle { margin: 0 0 16px; font-size: 14px; }
+	&__code { color: var(--color-text-maxcontrast); }
+	&__tiers { margin-top: 16px; }
 }
 </style>

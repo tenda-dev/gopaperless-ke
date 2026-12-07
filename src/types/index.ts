@@ -153,6 +153,12 @@ export type AdminInitialState = {
 	operations_email_reports_admin_next: OperationsEmailNext | null
 	one_time_signing_enabled: boolean
 	sponsorship_enabled: boolean
+	/** Raw administrator switch for Campaigns; not the effective `campaigns_enabled` of the main app. */
+	campaigns_admin_enabled: boolean
+	/** Read-only charging authority status: true once Offers and the pricing engine charge. */
+	pricing_engine_authoritative: boolean
+	/** Canonical Offer customer credit purchases sell while Offer pricing is authoritative. */
+	credit_purchase_offer_code: string
 	product_default_currency: string
 	product_sign_document_price: number
 	product_certificate_access_price: number

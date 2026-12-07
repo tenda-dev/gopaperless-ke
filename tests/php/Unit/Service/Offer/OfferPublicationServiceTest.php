@@ -73,16 +73,27 @@ final class OfferPublicationServiceTest extends \OCA\Libresign\Tests\Unit\TestCa
 		$this->assertSame(OfferStatus::ACTIVE, $offer->getStatusEnum());
 	}
 
-	public function testFlexibleVersionStoresNoSnapshotsAndAnExplicitStrategy(): void {
+	public function testFlexibleVersionStoresNoSnapshotsAndTheAuthoredStrategy(): void {
 		$this->wire($this->offer());
-		$rule = '{"type":"tiered","tiers":[{"minQty":10,"maxQty":null,"percentBps":500}]}';
+		$rule = '{"type":"tiered","strategy":"WHOLE_ORDER","tiers":[{"minQty":10,"maxQty":null,"percentBps":500}]}';
 
 		$version = $this->service->publish(7, null, new OfferVersionTerms(OfferType::FLEXIBLE, 5, 100, 8000, $rule, 'KES', 5));
 
 		$this->assertNull($version->getBaseAmount());
 		$this->assertNull($version->getDiscountAmount());
 		$this->assertSame(5, $version->getQuantityStep());
-		$this->assertStringContainsString('"strategy":"GRADUATED"', $version->getPricingRule());
+		$this->assertStringContainsString('"strategy":"WHOLE_ORDER"', $version->getPricingRule());
+	}
+
+	public function testATieredRuleWithoutAStrategyIsRefusedAtPublicationAndNothingIsWritten(): void {
+		$this->wire($this->offer());
+		$this->versions->expects($this->never())->method('insert');
+		$rule = '{"type":"tiered","tiers":[{"minQty":10,"maxQty":null,"percentBps":500}]}';
+
+		$this->expectException(\OCA\Libresign\Exception\Offer\InvalidOfferTermsException::class);
+		$this->expectExceptionMessage('explicit strategy');
+
+		$this->service->publish(7, null, new OfferVersionTerms(OfferType::FLEXIBLE, 5, 100, 8000, $rule, 'KES', 5));
 	}
 
 	public function testSecondPublisherFromTheSameStartingPointIsRejected(): void {
