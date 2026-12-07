@@ -238,6 +238,20 @@ final class RequesterIdentityServiceTest extends TestCase {
 		$this->assertFalse($service->ownsActiveIdentity(self::UID, '   '));
 	}
 
+	/** The documents filter files a personal address's old documents (no requested_as) under it. */
+	public function testOnlyAnActiveWorkAddressIsAWorkAddress(): void {
+		$this->mapper->method('findByUser')->with(self::UID)->willReturn([
+			$this->existing('me@example.com', 'PRIMARY'),
+			$this->existing('work@example.com', 'ASSOCIATED'),
+			$this->existing('old@example.com', 'ASSOCIATED', true),
+		]);
+
+		$this->assertTrue($this->service()->isWorkAddress(self::UID, 'Work@Example.com'));
+		$this->assertFalse($this->service()->isWorkAddress(self::UID, 'me@example.com'));
+		$this->assertFalse($this->service()->isWorkAddress(self::UID, 'old@example.com'));
+		$this->assertFalse($this->service()->isWorkAddress(self::UID, 'stranger@example.com'));
+	}
+
 	public function testGetForUserOmitsInvalidatedIdentitiesUnlessAsked(): void {
 		$active = $this->existing('neo@example.com', 'PRIMARY');
 		$stale = $this->existing('old@example.com', 'ASSOCIATED', true);

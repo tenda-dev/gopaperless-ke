@@ -155,8 +155,8 @@ const countClass = ref('')
 const email = computed(() => activeIdentity.value?.email ?? userContext.emailAddress ?? '')
 const hasProfiles = computed(() => identities.value.length > 1)
 const other = computed(() => hasProfiles.value ? identities.value.find(identity => identity.email !== email.value) ?? null : null)
-// ponytail: UI only. A work profile's signing is the organisation's once SecurySign bills
-// work addresses to it; until the server checks requested_as, signing still uses credits.
+// Work mode signs without the person's credits (SigningCoverageService). Who pays
+// instead is FIP-009 M3; until then nobody is billed (TD-005).
 const isWork = computed(() => activeIdentity.value?.type === 'ASSOCIATED')
 
 /** Work is purple with a briefcase, personal is Tendaworld green with the initial. */
@@ -229,10 +229,9 @@ async function onFrameMessage(event: MessageEvent) {
 
 async function switched(address: string) {
 	setActiveProfile(address)
-	// ponytail: documents from before requested_as existed have none, so the personal
-	// profile lists everything; the server should read a missing requested_as as the primary.
-	const work = identities.value.find(identity => identity.email === address)?.type === 'ASSOCIATED'
-	filesStore.setRequesterIdentity(work ? address : null)
+	// Each profile lists what it sent, plus every request from others. The server
+	// files documents from before work addresses under the personal profile.
+	filesStore.setRequesterIdentity(address)
 	// getAllFiles skips while a load is in flight, as the page's first load is when this runs.
 	if (filesStore.loading) await new Promise<void>(done => { const stop = watch(() => filesStore.loading, busy => { if (!busy) { stop(); done() } }) })
 	await filesStore.updateAllFiles()
@@ -244,17 +243,20 @@ watch(switcherOpen, (open) => {
 })
 
 const BRIEFCASE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="${mdiBriefcase}"/></svg>`
+const briefcaseUrl = (colour: string) => `url("data:image/svg+xml,${encodeURIComponent(BRIEFCASE.replace('currentColor', colour))}")`
 
-// Nextcloud core's header: the avatar shows a second, stacked profile, and its
-// account menu lists the profiles under the person's name.
+// Nextcloud core's header: the active profile is the front avatar (a purple
+// briefcase over core's picture in work mode), the other one peeks out behind
+// it, and the account menu lists both. The state sits on <body>: core's header
+// menu re-renders #user-menu's classes each time it opens, which wiped them.
 watch([hasProfiles, other, activeIdentity], ([multi, second, current]) => {
-	const menu = document.querySelector<HTMLElement>('#header #user-menu')
-	if (!menu) return
-	menu.classList.toggle('gp-multi-profile', multi)
-	menu.classList.toggle('gp-active-work', current?.type === 'ASSOCIATED')
-	menu.dataset.otherProfile = second?.type === 'ASSOCIATED' ? '' : (second ? letter(second) : '')
-	menu.dataset.otherKind = second?.type === 'ASSOCIATED' ? 'work' : 'personal'
-	menu.style.setProperty('--gp-briefcase', `url("data:image/svg+xml,${encodeURIComponent(BRIEFCASE.replace('currentColor', '#6d28d9'))}")`)
+	const body = document.body
+	body.classList.toggle('gp-multi-profile', multi)
+	body.classList.toggle('gp-active-work', multi && current?.type === 'ASSOCIATED')
+	body.classList.toggle('gp-other-work', second?.type === 'ASSOCIATED')
+	body.style.setProperty('--gp-other-letter', JSON.stringify(second && second.type !== 'ASSOCIATED' ? letter(second) : ''))
+	body.style.setProperty('--gp-briefcase', briefcaseUrl('#6d28d9'))
+	body.style.setProperty('--gp-briefcase-white', briefcaseUrl('#ffffff'))
 	addPicker()
 }, { immediate: true })
 
@@ -337,7 +339,7 @@ async function handlePurchaseSuccess() {
 onMounted(async () => {
 	await userContext.initialise()
 	// The profile the server says the person works as also filters their documents.
-	void fetchIdentities().then(() => { if (isWork.value) { void switched(email.value) } })
+	void fetchIdentities().then(() => { if (hasProfiles.value) { void switched(email.value) } })
 	await entitlementStore.initialise(DEFAULT_PRODUCT_CODE)
 })
 </script>
@@ -709,11 +711,11 @@ onMounted(async () => {
 }
 
 // Nextcloud core's header avatar: the other profile stacked behind, a green dot on the active one.
-#header #user-menu.gp-multi-profile {
+body.gp-multi-profile #header #user-menu {
 	position: relative;
 
 	&::before {
-		content: attr(data-other-profile);
+		content: var(--gp-other-letter, '');
 		position: absolute;
 		top: 50%;
 		inset-inline-start: -2px;
@@ -729,10 +731,6 @@ onMounted(async () => {
 		text-align: center;
 		box-shadow: 0 0 0 2px #fff;
 		pointer-events: none;
-	}
-
-	&[data-other-kind='work']::before {
-		background: #ede9fe var(--gp-briefcase) center / 12px no-repeat;
 	}
 
 	.header-menu__trigger {
@@ -753,6 +751,20 @@ onMounted(async () => {
 		background: #00c853;
 		box-shadow: 0 0 0 2px #fff;
 		pointer-events: none;
+	}
+}
+
+body.gp-multi-profile.gp-other-work #header #user-menu::before {
+	background: #ede9fe var(--gp-briefcase) center / 12px no-repeat;
+}
+
+// Work mode: the front avatar is the work profile, as on the sidebar card.
+body.gp-active-work #header #user-menu .account-menu__avatar {
+	background: #7c3aed var(--gp-briefcase-white) center / 16px no-repeat !important;
+
+	img,
+	.avatardiv__initials-wrapper {
+		visibility: hidden;
 	}
 }
 

@@ -4,10 +4,10 @@
  -->
 <template>
 	<select v-if="identities.length > 1" class="fn-identity-select" :value="modelValue ?? ''" :disabled="loading"
-		:aria-label="t('libresign', 'Filter documents by requester identity')" @change="onChange">
-		<option value="">{{ t('libresign', 'All identities') }}</option>
+		:aria-label="t('libresign', 'Show documents sent from')" @change="onChange">
+		<option value="">{{ t('libresign', 'All profiles') }}</option>
 		<option v-for="identity in identities" :key="identity.normalizedEmail" :value="identity.email">
-			{{ identity.email }}{{ identity.type === 'PRIMARY' ? ` (${t('libresign', 'Primary')})` : '' }}
+			{{ identity.type === 'ASSOCIATED' ? t('libresign', 'Work') : t('libresign', 'Personal') }} · {{ identity.email }}
 		</option>
 	</select>
 </template>
