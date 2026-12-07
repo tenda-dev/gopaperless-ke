@@ -5,14 +5,15 @@
 
 // A Tuandikiane draft's review page, and the page where a signer known only by
 // phone takes their slot (templates/tuandikiane.php). The review page draws the
-// agreement with its boxes. Either way the action runs behind a MIMI passkey:
-// MIMI's own page in a frame runs the prompt, our server fetches the challenge
-// and has MIMI verify the answer, the same messages as passkey.ts.
+// agreement with its boxes. Either way the action runs behind SecurySign's
+// identity check (SIDV): our server starts it, the frame runs the passkey prompt,
+// and the server reads SecurySign's answer before it sends or binds.
 
 import axios from '@nextcloud/axios'
 import { t } from '@nextcloud/l10n'
 import * as pdfjsLib from 'pdfjs-dist'
 
+import { mountIdentityFrame, type IdentityOutcome } from './utils/identityFrame'
 import { canRunPasskey } from './utils/passkeyBrowser'
 
 type Step = 'review' | 'bind' | 'opening' | 'frame' | 'signing' | 'done' | 'cancelled' | 'error' | 'browser'
@@ -22,23 +23,21 @@ type Size = { w: number, h: number }
 const box = document.querySelector<HTMLElement>('.gp-tk')
 const holder = document.getElementById('gp-tk-frame')
 const mode = box?.dataset.mode ?? ''
-const frameUrl = box?.dataset.frameUrl ?? ''
-const mimi = frameUrl ? new URL(frameUrl).origin : ''
-let frame: HTMLIFrameElement | null = null
+let removeFrame: (() => void) | null = null
 let slow: ReturnType<typeof setTimeout> | undefined
 
 const SCREENS: Record<string, Partial<Record<Step, [string, string]>>> = {
 	review: {
-		review: [t('libresign', 'Review your agreement'), t('libresign', 'Check the details. When you tap Send, MIMI asks for your passkey, then everyone gets their signing link on WhatsApp.')],
-		opening: [t('libresign', 'Review your agreement'), t('libresign', 'Opening MIMI…')],
+		review: [t('libresign', 'Review your agreement'), t('libresign', 'Check the details. When you tap Send, confirm it\'s you with your passkey, then everyone gets their signing link on WhatsApp.')],
+		opening: [t('libresign', 'Review your agreement'), t('libresign', 'Opening the passkey check…')],
 		signing: [t('libresign', 'Sending'), t('libresign', 'Sending your agreement…')],
 		done: [t('libresign', 'Sent'), t('libresign', 'Everyone gets their signing link on WhatsApp.')],
 		cancelled: [t('libresign', 'Not sent'), t('libresign', 'Nothing was sent.')],
 		error: [t('libresign', 'Couldn\'t send'), t('libresign', 'Your agreement was not sent. Try again.')],
 	},
 	bind: {
-		bind: [t('libresign', 'Confirm it\'s you'), t('libresign', 'Use your MIMI passkey to link this signature to your account. Then you can sign.')],
-		opening: [t('libresign', 'Confirm it\'s you'), t('libresign', 'Opening MIMI…')],
+		bind: [t('libresign', 'Confirm it\'s you'), t('libresign', 'Use your passkey to link this signature to your account. Then you can sign.')],
+		opening: [t('libresign', 'Confirm it\'s you'), t('libresign', 'Opening the passkey check…')],
 		signing: [t('libresign', 'Confirming'), t('libresign', 'Linking this signature to your account…')],
 		cancelled: [t('libresign', 'Not confirmed'), t('libresign', 'Nothing changed.')],
 		error: [t('libresign', 'Couldn\'t confirm'), t('libresign', 'Nothing changed. Try again.')],
@@ -67,73 +66,69 @@ function offerBrowser(): void {
 
 function close(): void {
 	clearTimeout(slow)
-	frame?.remove()
-	frame = null
-}
-
-function status(error: unknown): number | undefined {
-	return (error as { response?: { status: number } }).response?.status
+	removeFrame?.()
+	removeFrame = null
 }
 
 function failed(error: unknown): void {
 	close()
-	const response = (error as { response?: { status: number, data?: { message?: string } } }).response
+	const response = (error as undefined | { response?: { status: number, data?: { message?: string } } }).response
 	if (response?.status === 410) {
 		// Sent, expired or taken meanwhile: the page says which.
 		window.location.reload()
 	} else if (response?.status === 503) {
-		show('error', t('libresign', 'MIMI isn\'t answering. Try again in a minute.'))
+		show('error', t('libresign', 'The passkey check isn\'t answering. Try again in a minute.'))
 	} else {
 		show('error', response?.data?.message)
 	}
 }
 
 async function start(): Promise<void> {
-	if (!frameUrl) {
-		show('error', t('libresign', 'MIMI isn\'t answering. Try again in a minute.'))
-		return
-	}
 	if (!await canRunPasskey()) {
 		offerBrowser()
 		return
 	}
 	close()
 	show('opening')
-	frame = document.createElement('iframe')
-	frame.className = 'gp-whatsapp__iframe'
-	frame.title = t('libresign', 'MIMI passkey check')
-	frame.allow = 'publickey-credentials-get'
-	frame.src = frameUrl
-	holder?.append(frame)
+	let frameUrl: string
+	try {
+		const { data } = await axios.post(box!.dataset.optionsUrl!)
+		if (data.redirect) {
+			// Signed out: the login page, then back here.
+			window.location.assign(data.redirect)
+			return
+		}
+		frameUrl = data.frameUrl
+	} catch (error) {
+		failed(error)
+		return
+	}
+	removeFrame = mountIdentityFrame(holder!, frameUrl, (outcome) => void finish(outcome), () => {
+		clearTimeout(slow)
+		show('frame')
+	})
 	// ponytail: a fixed wait, as for SecurySign's frame on the WhatsApp card.
 	slow = setTimeout(() => {
 		if (box!.dataset.step === 'opening') {
 			close()
-			show('error', t('libresign', 'MIMI didn\'t open. Try again.'))
+			show('error', t('libresign', 'The passkey check didn\'t open. Try again.'))
 		}
 	}, 20000)
 }
 
-/** The challenge for this user's MIMI passkey, handed to MIMI's frame. */
-async function ask(retry?: 'rejected'): Promise<void> {
-	try {
-		const { data } = await axios.post(box!.dataset.optionsUrl!)
-		if (data.redirect) {
-			// No MIMI passkey yet, or signed out: MIMI or the login page, then back here.
-			window.location.assign(data.redirect)
-			return
-		}
-		show('frame')
-		frame?.contentWindow?.postMessage({ type: 'MIMI_PASSKEY_REQUEST', options: data.options, retry }, mimi)
-	} catch (error) {
-		failed(error)
+async function finish(outcome: IdentityOutcome): Promise<void> {
+	if (outcome === 'cancelled') {
+		close()
+		show('cancelled')
+		return
 	}
-}
-
-async function submit(response: unknown): Promise<void> {
+	if (outcome === 'failed') {
+		failed(undefined)
+		return
+	}
 	show('signing')
 	try {
-		const { data } = await axios.post(box!.dataset.actionUrl!, { response })
+		const { data } = await axios.post(box!.dataset.actionUrl!)
 		close()
 		if (data.redirect) {
 			window.location.assign(data.redirect)
@@ -148,33 +143,9 @@ async function submit(response: unknown): Promise<void> {
 		}
 		show('done')
 	} catch (error) {
-		if (status(error) === 403) {
-			// Not this account's passkey: MIMI's frame asks again.
-			await ask('rejected')
-			return
-		}
 		failed(error)
 	}
 }
-
-window.addEventListener('message', (event) => {
-	if (!frame || event.origin !== mimi || event.source !== frame.contentWindow) {
-		return
-	}
-	switch (event.data?.type) {
-	case 'MIMI_PASSKEY_READY':
-		clearTimeout(slow)
-		void ask()
-		break
-	case 'MIMI_PASSKEY_RESULT':
-		void submit(event.data.response)
-		break
-	case 'MIMI_PASSKEY_CANCEL':
-		close()
-		show('cancelled')
-		break
-	}
-})
 
 /**
  * Each page on a canvas the width of the card, each box over it in the page's own

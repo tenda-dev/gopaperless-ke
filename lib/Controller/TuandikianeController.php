@@ -38,7 +38,7 @@ use Psr\Log\LoggerInterface;
 /**
  * The sender's review page for a Tuandikiane draft, and the page that lets a
  * signer known only by phone take their signer slot. Both need a GoPaperless
- * session, from the normal login, and a MIMI passkey on the action itself.
+ * session, from the normal login, and SecurySign's identity check (SIDV) on the action itself.
  */
 class TuandikianeController extends Controller {
 	public function __construct(
@@ -116,19 +116,19 @@ class TuandikianeController extends Controller {
 	}
 
 	/**
-	 * Send, with the MIMI passkey's answer. Responds with the sender's own
-	 * signing card, for "Sign now", or null when the sender doesn't sign.
+	 * Send, once the person passed the identity check. Responds with the
+	 * sender's own signing card, for "Sign now", or null when the sender doesn't sign.
 	 */
 	#[NoAdminRequired]
 	#[UseSession]
 	#[FrontpageRoute(verb: 'POST', url: '/api/v1/tuandikiane/review/{code}/send')]
-	public function send(string $code, array $response = []): DataResponse {
+	public function send(string $code): DataResponse {
 		$user = $this->userSession->getUser();
 		$draft = $this->tuandikiane->draftForCode($code);
 		if (!$user instanceof IUser || $draft === null) {
 			return new DataResponse(['error' => 'expired'], Http::STATUS_GONE);
 		}
-		$denied = $this->passkey($response);
+		$denied = $this->checked();
 		if ($denied !== null) {
 			return $denied;
 		}
@@ -181,16 +181,16 @@ class TuandikianeController extends Controller {
 		return $this->options('libresign.tuandikiane.sign', $code);
 	}
 
-	/** Take the slot, with the MIMI passkey's answer, then on to the normal card. */
+	/** Take the slot once the person passed the identity check, then on to the normal card. */
 	#[NoAdminRequired]
 	#[UseSession]
 	#[FrontpageRoute(verb: 'POST', url: '/p/t/sign/{code}/bind')]
-	public function bind(string $code, array $response = []): DataResponse {
+	public function bind(string $code): DataResponse {
 		$user = $this->userSession->getUser();
 		if (!$user instanceof IUser || $this->tuandikiane->unboundSlot($code) === null) {
 			return new DataResponse(['error' => 'expired'], Http::STATUS_GONE);
 		}
-		$denied = $this->passkey($response);
+		$denied = $this->checked();
 		if ($denied !== null) {
 			return $denied;
 		}
@@ -206,22 +206,13 @@ class TuandikianeController extends Controller {
 	}
 
 	/**
-	 * WebAuthn options for the user's MIMI passkey, through the same server
-	 * call as the check after sign-in. With no MIMI passkey yet, MIMI sets one
-	 * up and sends them back to this page. Unlike that check, an outage does
-	 * not let anyone through: nothing is sent without the passkey.
+	 * Start SecurySign's identity check (SIDV) for this person; the frame URL.
+	 * Unlike the check after sign-in, an outage does not let anyone through:
+	 * nothing is sent without it.
 	 */
 	private function options(string $route, string $code): DataResponse {
 		try {
-			$options = $this->signa->passkeyOptions();
-			if ($options === null) {
-				return new DataResponse(['redirect' => $this->signa->mimiEnrolmentUrl(
-					$this->signa->identity()['sub'],
-					(string)$this->userSession->getUser()?->getEMailAddress(),
-					$this->urls->linkToRouteAbsolute($route, ['code' => $code]),
-				)]);
-			}
-			return new DataResponse(['options' => $options]);
+			return new DataResponse(['frameUrl' => $this->signa->beginIdentityCheck('tuandikiane', $this->urls->linkToRouteAbsolute('user_oidc.login.code'))]);
 		} catch (\Throwable $e) {
 			if (in_array($e->getCode(), [Http::STATUS_UNAUTHORIZED, Http::STATUS_FORBIDDEN], true)) {
 				// Not a SecurySign session, or its token ran out: sign in again, then back here.
@@ -230,24 +221,24 @@ class TuandikianeController extends Controller {
 					'redirect_url' => $this->urls->linkToRoute($route, ['code' => $code]),
 				])]);
 			}
-			$this->logger->warning('MIMI passkey options unavailable for Tuandikiane', ['exception' => $e]);
+			$this->logger->warning('Identity check unavailable for Tuandikiane', ['exception' => $e]);
 			return new DataResponse(['error' => 'unavailable'], Http::STATUS_SERVICE_UNAVAILABLE);
 		}
 	}
 
-	/** Null when MIMI accepts the answer as this user's passkey, else the response to give. */
-	private function passkey(array $response): ?DataResponse {
+	/** Null when SecurySign says this person passed the check, else the response to give. */
+	private function checked(): ?DataResponse {
 		try {
-			if ($this->signa->verifyPasskey($response)) {
+			if ($this->signa->finishIdentityCheck('tuandikiane')) {
 				return null;
 			}
 		} catch (\Throwable $e) {
-			$this->logger->warning('MIMI passkey check unavailable for Tuandikiane', ['exception' => $e]);
+			$this->logger->warning('Identity check unavailable for Tuandikiane', ['exception' => $e]);
 			return new DataResponse(['error' => 'unavailable'], Http::STATUS_SERVICE_UNAVAILABLE);
 		}
 		return new DataResponse([
 			'error' => 'rejected',
-			'message' => $this->l10n->t('That passkey could not be confirmed. Use the MIMI passkey for this account and try again.'),
+			'message' => $this->l10n->t("We couldn't confirm it's you. Try again."),
 		], Http::STATUS_FORBIDDEN);
 	}
 
@@ -283,15 +274,7 @@ class TuandikianeController extends Controller {
 		$policy = new ContentSecurityPolicy();
 		if ($mode !== 'expired') {
 			Util::addScript(Application::APP_ID, 'libresign-tuandikiane');
-			try {
-				$frame = $this->signa->passkeyFrame($this->l10n->getLanguageCode());
-				$policy->addAllowedFrameDomain($frame['origin']);
-			} catch (\RuntimeException $e) {
-				// No MIMI address: the page shows, and its button says MIMI isn't answering.
-				$this->logger->warning('No MIMI passkey frame for Tuandikiane', ['exception' => $e]);
-				$frame = ['origin' => '', 'url' => ''];
-			}
-			$params['frameUrl'] = $frame['url'];
+			$policy->addAllowedFrameDomain($this->signa->signingOrigin());
 			$userAgent = $this->request->getHeader('User-Agent');
 			$params['chromeLink'] = WhatsAppSignController::chromeLink($userAgent, $params['here']);
 			// pdf.js renders the pages in a worker served from this instance.

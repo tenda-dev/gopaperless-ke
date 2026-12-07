@@ -96,7 +96,7 @@ class SecurySignMiddleware extends Middleware {
 			throw new LibresignException('Finish your SecurySign setup in GoPaperless before signing.', Http::STATUS_FORBIDDEN);
 		}
 		if ($this->signa->passkeyPending()) {
-			throw new LibresignException('Confirm it is you with your MIMI passkey, then sign.', Http::STATUS_FORBIDDEN);
+			throw new LibresignException('Confirm it is you with your passkey, then sign.', Http::STATUS_FORBIDDEN);
 		}
 	}
 
@@ -106,7 +106,7 @@ class SecurySignMiddleware extends Middleware {
 		// still signing up: they are what the sign-up asks them to accept.
 		// With WhatsApp signing requests on, a signing link (/p/sign/<uuid>) gets
 		// the same checks though it renders "external", not "main": setup, then
-		// the MIMI passkey.
+		// the passkey check (SecurySign's SIDV).
 		$signingLink = $methodName === 'sign' && WhatsAppService::on($this->appConfig);
 		if (!$controller instanceof PageController || !$response instanceof TemplateResponse
 			|| (!$signingLink && $response->getTemplateName() !== 'main') || $methodName === 'legal' || !$this->signa->applies()) {
@@ -114,7 +114,7 @@ class SecurySignMiddleware extends Middleware {
 		}
 		try {
 			if ($this->signa->isReady()) {
-				// Set up: the MIMI passkey confirms it is them before the app opens.
+				// Set up: the passkey check confirms it is them before the app opens.
 				if ($this->signa->passkeyPending()) {
 					return new RedirectResponse($this->urls->linkToRoute('libresign.securySign.passkey', [
 						'returnTo' => SecurySignService::returnPath($this->request->getRequestUri()),

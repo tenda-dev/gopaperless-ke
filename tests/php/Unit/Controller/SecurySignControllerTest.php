@@ -187,51 +187,49 @@ final class SecurySignControllerTest extends TestCase {
 		self::assertSame('/apps/libresign/f/document', $this->controller->passkey('/apps/libresign/f/document')->getRedirectURL());
 	}
 
-	public function testABadMimiAddressSkipsThePasskeyPage(): void {
+	/** No sign_in scope yet, or SecurySign down: nobody is locked out. */
+	public function testAnIdentityCheckThatCannotStartSkipsThePasskeyPage(): void {
 		$this->signa->method('passkeyPending')->willReturn(true);
-		$this->signa->method('passkeyFrame')->willThrowException(new \RuntimeException('Configure a valid HTTPS origin for the signing integration.', 503));
+		$this->signa->method('beginIdentityCheck')->willThrowException(new \RuntimeException('SecurySign hasn\'t turned on identity checks for GoPaperless yet.', 503));
 		$this->signa->expects(self::once())->method('skipPasskey');
 
 		self::assertSame('/apps/libresign/f/document', $this->controller->passkey('/apps/libresign/f/document')->getRedirectURL());
 	}
 
-	/** MIMI being down must not lock anyone out of GoPaperless. */
-	public function testAMimiOutageSkipsThePasskeyCheck(): void {
-		$this->signa->method('passkeyOptions')->willThrowException(new \RuntimeException('MIMI is unreachable.', 503));
-		$this->signa->expects(self::once())->method('skipPasskey');
-		$this->users->expects(self::never())->method('logout');
+	public function testThePasskeyPageFramesSecurySignsIdentityCheck(): void {
+		$this->signa->method('passkeyPending')->willReturn(true);
+		$this->signa->method('beginIdentityCheck')->with('login')->willReturn('https://securysign.test/#/id-frame?t=one');
+		$this->signa->method('signingOrigin')->willReturn('https://securysign.test');
 
-		self::assertSame(['skip' => true], $this->controller->passkeyOptions()->getData());
+		$response = $this->controller->passkey('/apps/libresign/f/document');
+
+		self::assertSame('https://securysign.test/#/id-frame?t=one', $response->getParams()['frameUrl']);
+		self::assertStringContainsString('https://securysign.test', $response->getContentSecurityPolicy()->buildPolicy());
 	}
 
-	/**
-	 * Not to the onboarding gate: it sends anyone with a certificate straight
-	 * back to the passkey page, which sent them to the gate again.
-	 */
-	public function testSomeoneWithoutAMimiPasskeyIsSentToMimiToSetOneUp(): void {
-		$this->signa->method('passkeyOptions')->willReturn(null);
-		$this->signa->method('mimiEnrolmentUrl')->willReturnCallback(
-			static fn (string $sub, string $email, string $returnUrl): string => 'https://gopaperless.mimi.test/enrol?' . http_build_query(['sub' => $sub, 'returnTo' => $returnUrl]),
-		);
-		// Where the passkey page was going to send the user.
-		$this->store['libresign.mimi.passkey_return'] = '/apps/libresign/f/document';
+	public function testAPassedCheckLetsTheSessionIn(): void {
+		$this->signa->method('finishIdentityCheck')->with('login')->willReturn(true);
+		$this->signa->expects(self::once())->method('passkeyDone');
 
-		$redirect = $this->controller->passkeyOptions()->getData()['redirect'];
-		parse_str((string)parse_url($redirect, PHP_URL_QUERY), $mimi);
-		parse_str((string)parse_url($mimi['returnTo'], PHP_URL_QUERY), $back);
-
-		self::assertStringStartsWith('https://gopaperless.mimi.test/enrol?', $redirect);
-		self::assertSame(self::IDENTITY['sub'], $mimi['sub']);
-		self::assertSame('/apps/libresign/f/document', $back['returnTo'], 'back to the check, then where they were going');
+		self::assertSame(['verified' => true], $this->controller->passkeyConfirm()->getData());
 	}
 
-	public function testARefusedPasskeyIsNotLetThrough(): void {
-		$this->signa->method('verifyPasskey')->willReturn(false);
+	public function testACheckSecurySignDidNotConfirmIsNotLetThrough(): void {
+		$this->signa->method('finishIdentityCheck')->willReturn(false);
+		$this->signa->expects(self::never())->method('passkeyDone');
 		$this->signa->expects(self::never())->method('skipPasskey');
 
-		$response = $this->controller->passkeyVerify(['id' => 'x']);
+		$response = $this->controller->passkeyConfirm();
 
 		self::assertSame(403, $response->getStatus());
 		self::assertFalse($response->getData()['verified']);
+	}
+
+	/** SecurySign being down must not lock anyone out of GoPaperless. */
+	public function testAnOutageWhileConfirmingSkipsTheCheck(): void {
+		$this->signa->method('finishIdentityCheck')->willThrowException(new \RuntimeException('SecurySign is unreachable.', 503));
+		$this->signa->expects(self::once())->method('skipPasskey');
+
+		self::assertSame(['verified' => true], $this->controller->passkeyConfirm()->getData());
 	}
 }
