@@ -117,8 +117,6 @@ type EditableRequestSigner = NonNullable<NonNullable<EditableRequestFile['signer
 export type WorkflowControllerOptions = {
 	/** When true the controller opens PDFs / validation in an <iframe> modal */
 	useModal?: boolean
-	/** Selected requester email identity, supplied by the draft composer. */
-	requestedAs?: Ref<string | null>
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -236,7 +234,7 @@ export type WorkflowController = {
 export function useWorkflowController(
 	options: WorkflowControllerOptions = {},
 ): WorkflowController {
-	const { useModal = false, requestedAs } = options
+	const { useModal = false } = options
 
 	/* ── Dependencies ────────────────────────────────────────────────────────── */
 
@@ -914,7 +912,7 @@ export function useWorkflowController(
 			// autosave intent recorded up to here is part of this payload.
 			const fileIdAtSubmit = filesStore.selectedFileId
 			const intentAtSubmit = autoSaveIntent.get(fileIdAtSubmit)
-			const response = await filesStore.saveOrUpdateSignatureRequest({ status: 1, requestedAs: requestedAs?.value ?? null })
+			const response = await filesStore.saveOrUpdateSignatureRequest({ status: 1 })
 
 			if ((response as any)?.success === false) {
 				if ((response as any)?.handled) {

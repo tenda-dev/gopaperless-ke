@@ -79,9 +79,9 @@ class RequesterIdentityController extends AEnvironmentAwareController {
 			];
 		}, $active);
 
-		$chosen = $this->config->getUserValue($user->getUID(), Application::APP_ID, self::ACTIVE_PROFILE);
-		$working = $chosen !== '' && $this->requesterIdentityService->ownsActiveIdentity($user->getUID(), $chosen) ? $chosen : null;
-		return new DataResponse(['identities' => array_values($identities), 'active' => $working]);
+		// The same answer signing and new requests get: work mode only while its
+		// identity check is fresh, so the page never shows a profile the server ignores.
+		return new DataResponse(['identities' => array_values($identities), 'active' => $this->requesterIdentityService->workAddress($user->getUID())]);
 	}
 
 	/**

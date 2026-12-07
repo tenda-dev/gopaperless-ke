@@ -25,6 +25,7 @@ use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IUser;
 use OCP\IUserSession;
 use Psr\Log\LoggerInterface;
 
@@ -127,7 +128,6 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $callback = null,
 		?int $status = 1,
 		?string $signatureFlow = null,
-		?string $requestedAs = null,
 	): DataResponse {
 		try {
 			$user = $this->userSession->getUser();
@@ -141,8 +141,6 @@ class RequestSignatureController extends AEnvironmentAwareController {
 				$status,
 				$callback,
 				$signatureFlow,
-				null,
-				$requestedAs
 			);
 		} catch (LibresignException $e) {
 			$payload = [
@@ -194,9 +192,8 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $callback = null,
 		?int $status = 1,
 		?string $signatureFlow = null,
-		?string $requestedAs = null,
 	): DataResponse {
-		return $this->request($signers, $name, $settings, $file, $files, $callback, $status, $signatureFlow, $requestedAs);
+		return $this->request($signers, $name, $settings, $file, $files, $callback, $status, $signatureFlow);
 	}
 
 	/**
@@ -233,7 +230,6 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $name = null,
 		array $settings = [],
 		array $files = [],
-		?string $requestedAs = null,
 	): DataResponse {
 		try {
 			$user = $this->userSession->getUser();
@@ -250,17 +246,8 @@ class RequestSignatureController extends AEnvironmentAwareController {
 					$status,
 					null,
 					$signatureFlow,
-					$visibleElements,
-					$requestedAs
+					$visibleElements
 				);
-			}
-
-			if ($requestedAs !== null && $requestedAs !== '') {
-				if ($user === null || !$this->requesterIdentityService->ownsActiveIdentity($user->getUID(), $requestedAs)) {
-					throw new LibresignException($this->l10n->t('The selected requester identity is no longer available.'));
-				}
-			} else {
-				$requestedAs = null;
 			}
 
 			$data = [
@@ -273,7 +260,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 				'signatureFlow' => $signatureFlow,
 				'name' => $name,
 				'settings' => $settings,
-				'requestedAs' => $requestedAs,
+				'requestedAs' => $this->requestedAs($user, $status),
 			];
 			$this->validateHelper->validateExistingFile($data);
 			$this->validateHelper->validateFileStatus($data);
@@ -342,6 +329,15 @@ class RequestSignatureController extends AEnvironmentAwareController {
 	}
 
 	/**
+	 * The work address a request is sent from: the profile the person switched to
+	 * after SecurySign's identity check, never an address the page names. Null
+	 * means personal. Only the request itself records it; draft autosaves don't.
+	 */
+	private function requestedAs(?IUser $user, ?int $status): ?string {
+		return $user !== null && $status === 1 ? $this->requesterIdentityService->workAddress($user->getUID()) : null;
+	}
+
+	/**
 	 * Internal method to handle signature request creation logic
 	 * Used by both request() and updateSign() when creating new requests
 	 *
@@ -359,7 +355,6 @@ class RequestSignatureController extends AEnvironmentAwareController {
 		?string $callback,
 		?string $signatureFlow,
 		?array $visibleElements = null,
-		?string $requestedAs = null,
 	): DataResponse {
 		$isEnvelope = !empty($files);
 
@@ -369,14 +364,6 @@ class RequestSignatureController extends AEnvironmentAwareController {
 			throw new LibresignException($this->l10n->t('File or files parameter is required'));
 		}
 
-		if ($requestedAs !== null && $requestedAs !== '') {
-			if ($user === null || !$this->requesterIdentityService->ownsActiveIdentity($user->getUID(), $requestedAs)) {
-				throw new LibresignException($this->l10n->t('The selected requester identity is no longer available.'));
-			}
-		} else {
-			$requestedAs = null;
-		}
-
 		$data = [
 			'file' => $file,
 			'name' => $name,
@@ -384,7 +371,7 @@ class RequestSignatureController extends AEnvironmentAwareController {
 			'status' => $status,
 			'callback' => $callback,
 			'userManager' => $user,
-			'requestedAs' => $requestedAs,
+			'requestedAs' => $this->requestedAs($user, $status),
 			'signatureFlow' => $signatureFlow,
 			'settings' => !empty($settings) ? $settings : ($file['settings'] ?? []),
 		];

@@ -37,24 +37,16 @@ export function openSwitcher(target: string | null = null): void {
 let inFlightRequest: Promise<RequesterEmailIdentity[]> | null = null
 let hasLoaded = false
 
-/**
- * Shares requester-identity data/loading state across consumers, while keeping
- * selection local to each composable instance.
- */
+/** Shares the person's identities and their active profile across consumers. */
 export function useRequesterIdentities() {
-	const selectedIdentity = ref<string | null>(null)
-
 	async function fetchIdentities(force = false): Promise<RequesterEmailIdentity[]> {
 		if (!force && hasLoaded) {
-			applyDefaultSelection()
 			return identities.value
 		}
 
 		if (inFlightRequest) {
 			try {
-				const result = await inFlightRequest
-				applyDefaultSelection()
-				return result
+				return await inFlightRequest
 			} catch {
 				return identities.value
 			}
@@ -79,33 +71,18 @@ export function useRequesterIdentities() {
 			})
 
 		try {
-			const result = await inFlightRequest
-			applyDefaultSelection()
-			return result
+			return await inFlightRequest
 		} catch {
 			// Identity loading is optional; consumers can continue their workflow.
 			return identities.value
 		}
 	}
 
-	function applyDefaultSelection(): void {
-		if (selectedIdentity.value !== null) {
-			return
-		}
-		selectedIdentity.value = activeIdentity.value?.email ?? null
-	}
-
-	function selectIdentity(email: string | null): void {
-		selectedIdentity.value = email || null
-	}
-
 	return {
 		identities,
 		activeIdentity,
-		selectedIdentity,
 		loading,
 		error,
 		fetchIdentities,
-		selectIdentity,
 	}
 }

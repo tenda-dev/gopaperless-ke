@@ -73,24 +73,23 @@
 					</NcNoteCard>
 				</div>
 
-				<!-- REQUESTER IDENTITY: only shown while the document is still a draft -->
+				<!-- SENDING AS: the profile decides, and changing it means the identity check -->
 				<div
-					v-if="isDraft && requesterIdentityOptions.length > 1"
-					class="workflow-requester-identity">
-					<label for="workflow-requester-identity">{{ t('libresign', 'Request signatures as') }}</label>
-					<NcSelect
-						id="workflow-requester-identity"
-						:model-value="selectedRequesterIdentity"
-						:options="requesterIdentityOptions"
-						label="email"
-						:reduce="(option: { email: string }) => option.email"
-						:clearable="false"
-						@update:model-value="selectedRequesterIdentity = String($event)" />
-					<p class="workflow-requester-identity__hint">
-						{{ t('libresign', 'This identity will be recorded for this signing request.') }}
-					</p>
+					v-if="isDraft && requesterIdentities.length > 1 && activeIdentity"
+					class="workflow-requester-identity"
+					:class="isWork ? 'is-work' : 'is-personal'">
+					<span class="workflow-requester-identity__avatar" aria-hidden="true">
+						<NcIconSvgWrapper v-if="isWork" :path="mdiBriefcase" :size="16" />
+						<template v-else>{{ activeIdentity.email.charAt(0).toUpperCase() }}</template>
+					</span>
+					<span class="workflow-requester-identity__text">
+						<span class="workflow-requester-identity__label">{{ t('libresign', 'Sending as') }}</span>
+						<span class="workflow-requester-identity__email">{{ activeIdentity.email }}</span>
+					</span>
+					<NcButton variant="tertiary" @click="openSwitcher()">
+						{{ t('libresign', 'Switch') }}
+					</NcButton>
 				</div>
-
 
 				<!-- SIGNERS -->
 				<WorkflowSigners
@@ -213,7 +212,7 @@
 
 				<NcButton
 					variant="primary"
-					:disabled="isRequestBusy || requesterIdentitiesLoading"
+					:disabled="isRequestBusy"
 					@click="confirmRequest">
 					<template #icon>
 						<NcLoadingIcon v-if="isRequestBusy" :size="20" />
@@ -283,7 +282,7 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 
 import { loadState } from '@nextcloud/initial-state'
 import { t } from '@nextcloud/l10n'
-import { mdiSend } from '@mdi/js'
+import { mdiBriefcase, mdiSend } from '@mdi/js'
 
 // ── Nextcloud Vue components ─────────────────────────────────────────────────
 import NcButton        from '@nextcloud/vue/components/NcButton'
@@ -292,7 +291,6 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcLoadingIcon   from '@nextcloud/vue/components/NcLoadingIcon'
 import NcModal         from '@nextcloud/vue/components/NcModal'
 import NcNoteCard      from '@nextcloud/vue/components/NcNoteCard'
-import NcSelect         from '@nextcloud/vue/components/NcSelect'
 
 // ── Sub-components ───────────────────────────────────────────────────────────
 import EnvelopeFilesList  from '../EnvelopeFilesList.vue'
@@ -311,7 +309,7 @@ import WorkflowStepper    from './WorkflowStepper.vue'
 // ── Composables / stores ─────────────────────────────────────────────────────
 import { useWorkflowController } from '../../../composables/useWorkflowController'
 import { useFilesStore }         from '../../../store/files'
-import { useRequesterIdentities } from '../../../composables/useRequesterIdentities'
+import { openSwitcher, useRequesterIdentities } from '../../../composables/useRequesterIdentities'
 import { FILE_STATUS }           from '../../../constants'
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -324,12 +322,9 @@ const props = withDefaults(defineProps<{
 	useModal: false,
 })
 
-const {
-	identities: requesterIdentityOptions,
-	selectedIdentity: selectedRequesterIdentity,
-	loading: requesterIdentitiesLoading,
-	fetchIdentities,
-} = useRequesterIdentities()
+// Requests go out as the profile the person works as; the server reads it itself.
+const { identities: requesterIdentities, activeIdentity, fetchIdentities } = useRequesterIdentities()
+const isWork = computed(() => activeIdentity.value?.type === 'ASSOCIATED')
 
 /* ── Controller (owns all side-effects, exposes state proxy) ─────────────────
  *
@@ -392,7 +387,7 @@ const {
 
 	// helpers
 	debouncedSave,
-} = useWorkflowController({ useModal: props.useModal, requestedAs: selectedRequesterIdentity })
+} = useWorkflowController({ useModal: props.useModal })
 
 const isDraft = computed(() => state.file.value?.status === FILE_STATUS.DRAFT)
 
@@ -485,16 +480,53 @@ const noEnabledMethods = computed(() => enabledMethods.value.length === 0)
 </script>
 
 <style lang="scss" scoped>
+// Work is purple with a briefcase, personal is Tendaworld green: the sidebar card's colours.
 .workflow-requester-identity {
 	display: flex;
-	flex-direction: column;
-	gap: 8px;
+	align-items: center;
+	gap: 10px;
 	margin: 12px 0;
+	padding: 8px 8px 8px 12px;
+	border: 1px solid var(--color-border);
+	border-radius: 14px;
 
-	&__hint {
-		margin: 0;
+	&.is-work { border-color: rgba(124, 58, 237, 0.35); background: #f5f3ff; }
+	&.is-personal { border-color: rgba(0, 200, 83, 0.35); background: rgba(0, 200, 83, 0.06); }
+
+	&__avatar {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		color: #fff;
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	&.is-work &__avatar { background: #7c3aed; }
+	&.is-personal &__avatar { background: #00c853; }
+
+	&__text {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-width: 0;
+	}
+
+	&__label {
+		font-size: 11px;
 		color: var(--color-text-maxcontrast);
-		font-size: 0.9em;
+	}
+
+	&__email {
+		overflow: hidden;
+		font-size: 13px;
+		font-weight: 500;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 }
 
