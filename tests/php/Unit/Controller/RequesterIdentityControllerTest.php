@@ -258,10 +258,18 @@ final class RequesterIdentityControllerTest extends TestCase {
 		$this->pendingSwitch(time());
 		$this->securySign->expects($this->once())->method('identityCheckPassed')->with('chk-1', 'sub-1')->willReturn(true);
 		$this->identities->expects($this->once())->method('ownsActiveIdentity')->with(self::UID, self::EMAIL)->willReturn(true);
-		$this->config->expects($this->once())->method('setUserValue')
-			->with(self::UID, Application::APP_ID, RequesterIdentityController::ACTIVE_PROFILE, self::EMAIL);
+		$writes = [];
+		$this->config->expects($this->exactly(2))->method('setUserValue')
+			->with(self::UID, Application::APP_ID, $this->anything(), $this->anything())
+			->willReturnCallback(static function (string $uid, string $app, string $key, string $value) use (&$writes): void {
+				$writes[$key] = $value;
+			});
 
 		$response = $this->controller()->confirmSwitch();
+
+		$this->assertSame(self::EMAIL, $writes[RequesterIdentityController::ACTIVE_PROFILE] ?? null);
+		// The verification timestamp is what the work-mode re-verification window checks.
+		$this->assertArrayHasKey(\OCA\Libresign\Service\RequesterIdentityService::ACTIVE_PROFILE_VERIFIED_AT, $writes);
 
 		$this->assertSame(200, $response->getStatus());
 		$this->assertSame(['active' => self::EMAIL], $response->getData());
@@ -272,7 +280,7 @@ final class RequesterIdentityControllerTest extends TestCase {
 		$this->pendingSwitch(time());
 		$this->securySign->expects($this->once())->method('identityCheckPassed')->willReturn(true);
 		$this->identities->method('ownsActiveIdentity')->willReturn(true);
-		$this->config->expects($this->once())->method('setUserValue');
+		$this->config->expects($this->exactly(2))->method('setUserValue');
 
 		$controller = $this->controller();
 		$this->assertSame(200, $controller->confirmSwitch()->getStatus());

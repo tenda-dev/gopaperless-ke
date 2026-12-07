@@ -132,6 +132,7 @@ class RequesterIdentityController extends AEnvironmentAwareController {
 			return new DataResponse(['error' => 'not_confirmed'], Http::STATUS_FORBIDDEN);
 		}
 		$this->config->setUserValue($user->getUID(), Application::APP_ID, self::ACTIVE_PROFILE, (string)$pending['email']);
+		$this->config->setUserValue($user->getUID(), Application::APP_ID, RequesterIdentityService::ACTIVE_PROFILE_VERIFIED_AT, (string)time());
 		return new DataResponse(['active' => (string)$pending['email']]);
 	}
 }
