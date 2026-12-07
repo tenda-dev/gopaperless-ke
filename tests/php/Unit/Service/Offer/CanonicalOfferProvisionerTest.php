@@ -260,6 +260,44 @@ final class CanonicalOfferProvisionerTest extends \OCA\Libresign\Tests\Unit\Test
 		$this->assertSame(50, $this->provisioner->ensure(self::STANDARD)->getCurrentVersionId());
 	}
 
+	public function testTheCreatorRefusesWhenTheConcurrentlyPublishedOfferIsNotUsable(): void {
+		$this->offers->method('findByCode')->willReturn(null);
+		$this->offerService->method('createDraft')->willReturn($this->offer(9, self::STANDARD));
+		$this->publication->expects($this->once())->method('publish')->willThrowException(new StaleOfferVersionException(null, 50));
+		// The concurrent winner's version exists, but the Offer is now retired.
+		$this->offers->method('findById')->willReturn($this->offer(9, self::STANDARD, currentVersionId: 50, status: OfferStatus::RETIRED));
+
+		$this->expectException(OfferUnavailableException::class);
+		$this->provisioner->ensure(self::STANDARD);
+	}
+
+	public function testTheCreatorRefusesWhenTheOfferIsRetiredBetweenPublicationAndReload(): void {
+		$this->offers->method('findByCode')->willReturn(null);
+		$this->offerService->method('createDraft')->willReturn($this->offer(9, self::STANDARD));
+		// Our own publication succeeds, then an administrator retires the Offer before we re-read it.
+		$this->publication->expects($this->once())->method('publish')->willReturn(new OfferVersion());
+		$this->offers->method('findById')->willReturn($this->offer(9, self::STANDARD, currentVersionId: 60, status: OfferStatus::RETIRED));
+
+		$this->expectException(OfferUnavailableException::class);
+		$this->provisioner->ensure(self::STANDARD);
+	}
+
+	public function testAnExistingOfferWithAnUnexpectedClassificationIsRefusedAndNotRepaired(): void {
+		$offer = $this->offer(4, self::STANDARD, currentVersionId: 8, classification: OfferClassification::PROMOTIONAL);
+		$this->offers->method('findByCode')->willReturn($offer);
+		$this->offerService->expects($this->never())->method('createDraft');
+		$this->publication->expects($this->never())->method('publish');
+		$this->offers->expects($this->never())->method('update');
+		$this->logger->expects($this->atLeastOnce())->method('error');
+
+		try {
+			$this->provisioner->ensure(self::STANDARD);
+			$this->fail('Expected a refusal');
+		} catch (OfferUnavailableException) {
+		}
+		$this->assertSame(OfferClassification::PROMOTIONAL, $offer->getClassificationEnum());
+	}
+
 	public function testTheProductIsNeverCreatedAndAMissingOneFailsClearly(): void {
 		$products = $this->createMock(ProductMapper::class);
 		$products->method('findDefaultByCode')->willReturn(null);
@@ -291,11 +329,12 @@ final class CanonicalOfferProvisionerTest extends \OCA\Libresign\Tests\Unit\Test
 		];
 	}
 
-	private function offer(int $id, string $code, ?int $currentVersionId = null, OfferStatus $status = OfferStatus::ACTIVE): Offer {
+	private function offer(int $id, string $code, ?int $currentVersionId = null, OfferStatus $status = OfferStatus::ACTIVE, OfferClassification $classification = OfferClassification::CREDIT_PACK): Offer {
 		$offer = new Offer();
 		$offer->setId($id);
 		$offer->setCode($code);
 		$offer->setProductCode(ProductCode::SIGN_DOCUMENT->value);
+		$offer->setClassificationEnum($classification);
 		$offer->setStatusEnum($status);
 		$offer->setCurrentVersionId($currentVersionId);
 

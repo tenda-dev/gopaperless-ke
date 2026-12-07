@@ -146,6 +146,9 @@ use OCP\AppFramework\Db\Entity;
  * @method int getDiscountAmount()
  */
 class Payment extends Entity {
+	/** verificationStatus marker: provider amount did not reconcile against the initiated amount; never finalise/fulfil while set. */
+	public const VERIFICATION_STATUS_AMOUNT_MISMATCH = 'AMOUNT_MISMATCH';
+
 
 	/**
 	 * 🚨 CRITICAL:

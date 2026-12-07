@@ -41,6 +41,8 @@ class PaymentLifecycleService {
 		private PaymentRepository $paymentRepository,
 		private PaymentFinalizerService $finalizer,
 		private VerificationService $verificationService,
+		private DpoPaymentService $dpoPaymentService,
+		private PaymentReconciliationService $reconciliation,
 		private PaymentDateTimeHelper $dateTimeHelper,
 		private LoggerInterface $logger,
 		private PaymentResponseFactory $responseFactory,
@@ -157,17 +159,32 @@ class PaymentLifecycleService {
 		}
 
 		try {
-			$status = $this->verificationService->verifyStatus(
-				$payment->getProviderEnum(),
-				$reference
-			);
+			// verifyToken is DPO's authority: it supplies the settled transaction
+			// amount and currency reconciled below. A successful result alone is
+			// never enough to finalise.
+			$verified = $this->dpoPaymentService->verifyToken($reference, false);
 
-			if ($status === 'SUCCESS') {
-				$this->finalizer->finalisePayment($payment);
-				return PaymentStatus::PAID;
+			if ($verified->status === 'SUCCESS') {
+				if ($this->reconciliation->isConsistent($payment, $verified->transactionAmount, $verified->transactionCurrency)) {
+					$payment->setVerificationStatus('SUCCESS');
+					$payment->setVerificationLastCheckedAt($this->dateTimeHelper->now());
+					$this->finalizer->finalisePayment($payment);
+
+					return PaymentStatus::PAID;
+				}
+
+				$this->logger->warning('[Payment] DPO verified amount mismatch; payment quarantined', [
+					'reference' => $reference,
+				]);
+				$this->reconciliation->markMismatch($payment, $verified->transactionAmount, $verified->transactionCurrency);
+				$this->paymentRepository->update($payment);
+
+				return PaymentStatus::PENDING;
 			}
 
-			if ($status === 'FAILED') {
+			// Never label a possibly-collected, quarantined payment as failed.
+			if ($verified->status === 'FAILED'
+				&& $payment->getVerificationStatus() !== Payment::VERIFICATION_STATUS_AMOUNT_MISMATCH) {
 				$payment->setUpdatedAt($this->dateTimeHelper->now());
 				$payment->setPaymentStatus(PaymentStatus::FAILED);
 				$this->paymentRepository->update($payment);
@@ -206,6 +223,14 @@ class PaymentLifecycleService {
 				return;
 			}
 
+			// Already resolved by another path (callback/poll) between dispatch and
+			// run; skip a redundant verifyToken request.
+			if ($payment->getPaymentStatus() !== PaymentStatus::PENDING) {
+				$payment->unlockVerification();
+				$this->paymentRepository->update($payment);
+				return;
+			}
+
 			if ($this->hasPaymentExpired($payment)) {
 				$this->logger->info('[Payment] payment expired during reconciliation', [
 					'paymentId' => $payment->getId(),
@@ -234,26 +259,39 @@ class PaymentLifecycleService {
 				return;
 			}
 
-			$status = $this->verificationService->verifyStatus(
-				$payment->getProviderEnum(),
-				$payment->getProviderReference()
+			// verifyToken is DPO's authority: it supplies the settled amount and
+			// currency reconciled below. A successful status alone never finalises.
+			$verified = $this->dpoPaymentService->verifyToken(
+				$payment->getProviderReference(),
+				false
 			);
 
 			$this->logger->info('[Payment] verification result', [
 				'paymentId' => $payment->getId(),
 				'reference' => $payment->getProviderReference(),
-				'verificationStatus' => $status,
+				'verificationStatus' => $verified->status,
 			]);
 
-			$payment->setVerificationStatus($status);
 			$payment->setVerificationLastCheckedAt($this->dateTimeHelper->now());
 
-			if ($status === 'SUCCESS') {
+			if ($verified->status === 'SUCCESS') {
+				if (!$this->reconciliation->isConsistent($payment, $verified->transactionAmount, $verified->transactionCurrency)) {
+					$this->logger->warning('[Payment] verified amount mismatch; payment quarantined', [
+						'paymentId' => $payment->getId(),
+						'reference' => $payment->getProviderReference(),
+					]);
+					$this->reconciliation->markMismatch($payment, $verified->transactionAmount, $verified->transactionCurrency);
+					$payment->unlockVerification();
+					$this->paymentRepository->update($payment);
+					return;
+				}
+
 				$this->logger->info('[Payment] payment verified successfully', [
 					'paymentId' => $payment->getId(),
 					'reference' => $payment->getProviderReference(),
 				]);
 
+				$payment->setVerificationStatus('SUCCESS');
 				$this->finalizer->finalisePayment($payment);
 				$payment->unlockVerification();
 
@@ -261,18 +299,24 @@ class PaymentLifecycleService {
 				return;
 			}
 
-			if ($status === 'FAILED') {
+			if ($verified->status === 'FAILED'
+				&& $payment->getVerificationStatus() !== Payment::VERIFICATION_STATUS_AMOUNT_MISMATCH) {
 				$this->logger->warning('[Payment] payment verification failed', [
 					'paymentId' => $payment->getId(),
 					'reference' => $payment->getProviderReference(),
 				]);
 
+				$payment->setVerificationStatus($verified->status);
 				$payment->setUpdatedAt($this->dateTimeHelper->now());
 				$payment->setPaymentStatus(PaymentStatus::FAILED);
 				$payment->unlockVerification();
 
 				$this->paymentRepository->update($payment);
 				return;
+			}
+
+			if ($payment->getVerificationStatus() !== Payment::VERIFICATION_STATUS_AMOUNT_MISMATCH) {
+				$payment->setVerificationStatus($verified->status);
 			}
 
 			if ($payment->shouldRetry()) {

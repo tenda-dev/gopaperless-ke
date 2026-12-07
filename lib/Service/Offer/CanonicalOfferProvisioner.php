@@ -101,10 +101,18 @@ class CanonicalOfferProvisioner {
 			try {
 				$this->publication->publish($offer->getId(), null, $terms);
 			} catch (StaleOfferVersionException) {
-				// Cannot normally happen to the creator; if it does, a version exists.
+				// Another publisher moved the version pointer under us; fall
+				// through and verify their result instead of our own.
 			}
 
-			return $this->reload($offer);
+			// Re-validate after publication: an administrator could retire or
+			// change the Offer between the commit and this read, so neither our
+			// own publish nor a stale one is assumed usable. A present version
+			// returns immediately, so there are no extra retries on the common path.
+			$offer = $this->reload($offer);
+			$this->assertUsable($offer);
+
+			return $this->awaitPublishedVersion($offer);
 		}
 
 		return $this->awaitPublishedVersion($offer);
@@ -120,6 +128,13 @@ class CanonicalOfferProvisioner {
 				'product' => $offer->getProductCode(),
 			]);
 			throw new OfferUnavailableException('This offer is not associated with the signing product');
+		}
+		if ($offer->getClassification() !== OfferClassification::CREDIT_PACK->value) {
+			$this->logger->error('[Offers] Canonical Offer has an unexpected classification; not repaired', [
+				'code' => $offer->getCode(),
+				'classification' => $offer->getClassification(),
+			]);
+			throw new OfferUnavailableException('This offer is not a credit pack offer');
 		}
 		if ($offer->getStatusEnum() === OfferStatus::RETIRED) {
 			throw new OfferUnavailableException('This offer has been retired');
