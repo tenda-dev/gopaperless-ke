@@ -82,7 +82,8 @@ export function mapFileToRow(file: StoreFile): FilesNextRow {
 		name: file?.name ?? '',
 		ext: file?.metadata?.extension ?? '',
 		// The list endpoint exposes displayName; older UI used userId. Fall back gracefully.
-		requester: requestedBy.displayName || requestedBy.userId || requestedBy.email || '',
+		// A request sent from a work address shows that address after the name.
+		requester: [requestedBy.displayName || requestedBy.userId || requestedBy.email || '', requestedBy.requestedAs].filter(Boolean).join(' · '),
 		statusCode: Number(file?.status ?? 0),
 		statusLabel: file?.statusText ?? '',
 		signersTotal: Number(file?.signersCount ?? signers.length ?? 0),

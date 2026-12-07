@@ -68,8 +68,7 @@ final class MailServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$file = $this->createMock(File::class);
 		$file
 			->method('__call')
-			->with($this->equalTo('getName'), $this->anything())
-			->willReturn('Filename');
+			->willReturnCallback(fn (string $method) => $method === 'getName' ? 'Filename' : null);
 		$this->fileMapper
 			->method('getById')
 			->willReturn($file);
@@ -97,8 +96,7 @@ final class MailServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$file = $this->createMock(File::class);
 		$file
 			->method('__call')
-			->with($this->equalTo('getName'), $this->anything())
-			->willReturn('Filename');
+			->willReturnCallback(fn (string $method) => $method === 'getName' ? 'Filename' : null);
 		$this->fileMapper
 			->method('getById')
 			->willReturn($file);

@@ -84,6 +84,7 @@ class FileDataAssembler {
 		$fileData->requested_by = [
 			'userId' => $file->getUserId(),
 			'displayName' => $this->userManager->get($file->getUserId())->getDisplayName(),
+			'requestedAs' => $file->getRequestedAs(),
 		];
 		$fileData->file = $this->urlGenerator->linkToRoute('libresign.page.getPdf', ['uuid' => $file->getUuid()]);
 

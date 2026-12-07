@@ -489,6 +489,7 @@ class FileService {
 		$this->fileData->requested_by = [
 			'userId' => $this->file->getUserId(),
 			'displayName' => $this->userManager->get($this->file->getUserId())->getDisplayName(),
+			'requestedAs' => $this->file->getRequestedAs(),
 		];
 		$this->fileData->file = $this->urlGenerator->linkToRoute('libresign.page.getPdf', ['uuid' => $this->file->getUuid()]);
 

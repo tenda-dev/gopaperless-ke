@@ -139,6 +139,7 @@ namespace OCA\Libresign;
  * @psalm-type LibresignRequestedBy = array{
  *     userId: string,
  *     displayName: ?string,
+ *     requestedAs?: ?string,
  * }
  * @psalm-type LibresignDynamicMetadataScalar = string|int|float|bool|null
  * @psalm-type LibresignDynamicMetadataRecord = array<string, LibresignDynamicMetadataScalar>
