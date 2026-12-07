@@ -36,8 +36,9 @@ test('UAT Hub serves its own app and keeps Draft journeys closed', async ({ page
 	await expect(page.getByRole('link', { name: 'Request Signature' }).first()).toBeVisible()
 })
 
-test('UAT Hub opens without signing in', async ({ page }) => {
+test('UAT Hub requires a session', async ({ page }) => {
 	await page.goto('./index.php/apps/libresign/uat/journeys/J-01')
-	await expect(page).not.toHaveURL(/\/login/)
-	await expect(page.getByRole('heading', { name: 'Create a document and request signatures' })).toBeVisible()
+	// Anonymous visitors are sent to the login page, not the hub: the bundled
+	// content names staff, feature flags and internal workflows.
+	await expect(page).toHaveURL(/\/login/)
 })

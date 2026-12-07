@@ -111,11 +111,6 @@ Developed with ❤️ by [LibreCode](https://librecode.coop). Help us transform 
 			<name>GoPaperless</name>
 			<route>libresign.page.index</route>
 		</navigation>
-		<navigation>
-			<id>libresign_uat</id>
-			<name>GoPaperless UAT</name>
-			<route>libresign.uat.index</route>
-		</navigation>
 	</navigations>
 	<sabre>
 		<plugins>

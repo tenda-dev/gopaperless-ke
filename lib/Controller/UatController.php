@@ -13,9 +13,7 @@ use OCA\Libresign\AppInfo\Application;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\FrontpageRoute;
-use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
-use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
@@ -25,7 +23,9 @@ use OCP\Util;
 /**
  * Serves the UAT Hub, a separate Vue app with its own client-side router.
  *
- * Public until further notice: anyone with the URL can open it, signed in or not.
+ * Requires a signed-in session: the bundled content names staff, feature flags
+ * and internal workflows, so it is not for anonymous visitors. (Previously
+ * public; restricted after review.)
  *
  * It lives under /uat because PageController::indexFPath owns every /f/* path.
  * The UAT content is bundled with the frontend, so there is nothing to load here.
@@ -46,8 +46,6 @@ class UatController extends Controller {
 	 *
 	 * 200: OK
 	 */
-	#[PublicPage]
-	#[NoCSRFRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/uat')]
 	public function index(): TemplateResponse {
 		return $this->renderHub();
@@ -61,8 +59,6 @@ class UatController extends Controller {
 	 *
 	 * 200: OK
 	 */
-	#[PublicPage]
-	#[NoCSRFRequired]
 	#[FrontpageRoute(verb: 'GET', url: '/uat/{path}', requirements: ['path' => '.+'])]
 	public function indexPath(string $path): TemplateResponse {
 		return $this->renderHub();
