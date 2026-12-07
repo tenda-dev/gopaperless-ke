@@ -8,13 +8,16 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Controller;
 
+use OCA\Libresign\Db\Campaign;
 use OCA\Libresign\Db\CampaignMapper;
+use OCA\Libresign\Enum\Campaign\CampaignStatus;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
 use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\Campaign\CampaignOfferService;
 use OCA\Libresign\Service\Campaign\CampaignReferralConfigService;
 use OCA\Libresign\Service\Campaign\CampaignService;
+use OCA\Libresign\Service\Campaign\CampaignTypeCatalogue;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -37,6 +40,7 @@ class CampaignAdminController extends ACampaignController {
 		private CampaignMapper $campaignMapper,
 		private CampaignOfferService $campaignOffers,
 		private CampaignReferralConfigService $referralConfig,
+		private CampaignTypeCatalogue $typeCatalogue,
 	) {
 		parent::__construct($request, $userSession, $access, $logger);
 	}
@@ -47,8 +51,18 @@ class CampaignAdminController extends ACampaignController {
 	public function list(): DataResponse {
 		return $this->manage(fn (): DataResponse => new DataResponse([
 			'success' => true,
-			'campaigns' => array_map($this->serializeCampaign(...), $this->campaignMapper->listAll()),
+			'campaigns' => array_map($this->presentCampaign(...), $this->campaignMapper->listAll()),
 		]));
+	}
+
+	/**
+	 * The canonical campaign types that can be created, with the state of each.
+	 */
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	#[ApiRoute(verb: 'GET', url: '/api/{apiVersion}/admin/campaigns/types', requirements: ['apiVersion' => '(v1)'])]
+	public function types(): DataResponse {
+		return $this->manage(fn (): DataResponse => new DataResponse(['success' => true, 'types' => $this->typeCatalogue->types()]));
 	}
 
 	#[NoAdminRequired]
@@ -61,7 +75,7 @@ class CampaignAdminController extends ACampaignController {
 
 			return new DataResponse([
 				'success' => true,
-				'campaign' => $this->serializeCampaign($campaign),
+				'campaign' => $this->presentCampaign($campaign),
 				'referralConfig' => $config === null ? null : $this->serializeReferralConfig($config),
 				'offers' => array_map($this->serializeCampaignOffer(...), $this->campaignOffers->listActive($id)),
 			]);
@@ -73,9 +87,10 @@ class CampaignAdminController extends ACampaignController {
 	public function create(string $code, string $name, ?string $startsAt = null, ?string $endsAt = null): DataResponse {
 		return $this->manage(function () use ($code, $name, $startsAt, $endsAt): DataResponse {
 			$userId = $this->userSession->getUser()?->getUID() ?? throw new InvalidCampaignException('Not signed in');
+			$this->typeCatalogue->assertFunctionalityAvailable(trim($code));
 			$campaign = $this->campaigns->createDraft($code, $name, $userId, $this->parseDate($startsAt), $this->parseDate($endsAt));
 
-			return new DataResponse(['success' => true, 'campaign' => $this->serializeCampaign($campaign)]);
+			return new DataResponse(['success' => true, 'campaign' => $this->presentCampaign($campaign)]);
 		});
 	}
 
@@ -84,7 +99,19 @@ class CampaignAdminController extends ACampaignController {
 	public function update(int $id, string $name, ?string $startsAt = null, ?string $endsAt = null): DataResponse {
 		return $this->manage(fn (): DataResponse => new DataResponse([
 			'success' => true,
-			'campaign' => $this->serializeCampaign($this->campaigns->update($id, $name, $this->parseDate($startsAt), $this->parseDate($endsAt))),
+			'campaign' => $this->presentCampaign($this->campaigns->update($id, $name, $this->parseDate($startsAt), $this->parseDate($endsAt))),
+		]));
+	}
+
+	/**
+	 * Display name only, for a draft or an active campaign.
+	 */
+	#[NoAdminRequired]
+	#[ApiRoute(verb: 'PUT', url: '/api/{apiVersion}/admin/campaigns/{id}/name', requirements: ['apiVersion' => '(v1)', 'id' => '\d+'])]
+	public function rename(int $id, string $name): DataResponse {
+		return $this->manage(fn (): DataResponse => new DataResponse([
+			'success' => true,
+			'campaign' => $this->presentCampaign($this->campaigns->rename($id, $name)),
 		]));
 	}
 
@@ -93,7 +120,7 @@ class CampaignAdminController extends ACampaignController {
 	public function activate(int $id): DataResponse {
 		return $this->manage(fn (): DataResponse => new DataResponse([
 			'success' => true,
-			'campaign' => $this->serializeCampaign($this->campaigns->activate($id)),
+			'campaign' => $this->presentCampaign($this->campaigns->activate($id)),
 		]));
 	}
 
@@ -102,7 +129,7 @@ class CampaignAdminController extends ACampaignController {
 	public function retire(int $id): DataResponse {
 		return $this->manage(fn (): DataResponse => new DataResponse([
 			'success' => true,
-			'campaign' => $this->serializeCampaign($this->campaigns->retire($id)),
+			'campaign' => $this->presentCampaign($this->campaigns->retire($id)),
 		]));
 	}
 
@@ -123,5 +150,22 @@ class CampaignAdminController extends ACampaignController {
 
 			return new DataResponse(['success' => true]);
 		});
+	}
+
+	/**
+	 * The campaign plus whether (and, if not, why not) it can be activated, so
+	 * the interface explains an unavailable Activate without restating rules.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private function presentCampaign(Campaign $campaign): array {
+		$blockers = $this->campaigns->activationBlockers($campaign);
+
+		return $this->serializeCampaign($campaign) + [
+			'activation' => [
+				'ready' => $campaign->getStatusEnum() === CampaignStatus::DRAFT && $blockers === [],
+				'blockers' => $blockers,
+			],
+		];
 	}
 }

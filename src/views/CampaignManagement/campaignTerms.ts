@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2026 LibreCode coop and LibreCode contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
+import type { CampaignPurpose } from '@/constants/campaign'
 import type { CampaignStatus, ReferralConfigDto, ReferralConfigInput } from '@/store/campaignAdmin'
 
 const DAY = 86400
@@ -10,6 +11,19 @@ export const STATUS_TONES: Record<CampaignStatus, 'neutral' | 'success' | 'warni
 	draft: 'neutral',
 	active: 'success',
 	retired: 'warning',
+}
+
+export const PURPOSE_LABELS: Record<CampaignPurpose, string> = {
+	REFERRAL: 'Referral',
+	MERCHANDISING: 'Featured offers',
+	CUSTOM: 'Custom',
+}
+
+/** Why a canonical type cannot be created right now; keys are the backend's reason codes. */
+export const UNAVAILABLE_REASONS: Record<string, string> = {
+	EXISTS_DRAFT: 'a draft already exists',
+	EXISTS_ACTIVE: 'already active',
+	REFERRAL_DISABLED: 'referrals are disabled',
 }
 
 /** Actions the backend accepts today; first paid purchase is not observed yet. */

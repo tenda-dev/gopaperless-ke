@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 let getImpl: (url: string) => unknown
+let typesImpl: () => unknown
 let sendImpl: (method: string, url: string, body: unknown) => unknown
 const sent: Array<{ method: string, url: string, body: any }> = []
 
@@ -37,6 +38,15 @@ import CampaignManagement from '../../views/CampaignManagement/CampaignManagemen
 const campaign = (status: string) => ({
 	id: 5, uuid: 'u-5', code: 'LAUNCH', name: 'Launch', status, startsAt: null, endsAt: null,
 	createdBy: 'admin', createdAt: '2026-12-01T00:00:00+00:00', updatedAt: '2026-12-01T00:00:00+00:00',
+	purpose: 'CUSTOM', canonical: false, activation: { ready: true, blockers: [] },
+})
+const featured = (status: string) => ({ ...campaign(status), id: 8, code: 'FEATURED_OFFERS_CAMPAIGN', name: 'Featured Offers', purpose: 'MERCHANDISING', canonical: true })
+const type = (code: string, over: Record<string, unknown> = {}) => ({
+	code, label: code === 'INVITE_USER_CAMPAIGN' ? 'Invite people' : 'Featured Offers', defaultName: code === 'INVITE_USER_CAMPAIGN' ? 'Invite people' : 'Featured Offers',
+	purpose: code === 'INVITE_USER_CAMPAIGN' ? 'REFERRAL' : 'MERCHANDISING', state: 'none', current: null, retiredCount: 0, available: true, unavailableReason: null, ...over,
+})
+const catalogue = (over: Record<string, Record<string, unknown>> = {}) => ({
+	types: ['INVITE_USER_CAMPAIGN', 'FEATURED_OFFERS_CAMPAIGN'].map(code => type(code, over[code])),
 })
 const config = () => ({
 	campaignId: 5, qualifyingAction: 'FIRST_SIGNATURE', beneficiary: 'INVITER', rewardProductCode: 'SIGN_DOCUMENT', rewardUses: 3,
@@ -54,9 +64,12 @@ describe('CampaignManagement', () => {
 	beforeEach(() => {
 		setActivePinia(createPinia())
 		sent.length = 0
-		getImpl = (url: string) => url.endsWith('/5')
-			? ocs({ campaign: campaign('draft'), referralConfig: config(), offers: [{ offerId: 7, offerCode: 'PACK_50', sort: 0 }] })
-			: ocs({ campaigns: [campaign('draft')] })
+		typesImpl = () => catalogue()
+		getImpl = (url: string) => url.endsWith('/types')
+			? ocs(typesImpl())
+			: url.endsWith('/5')
+				? ocs({ campaign: campaign('draft'), referralConfig: config(), offers: [{ offerId: 7, offerCode: 'PACK_50', sort: 0 }] })
+				: ocs({ campaigns: [campaign('draft')] })
 		sendImpl = () => ocs({ success: true })
 	})
 
@@ -73,8 +86,12 @@ describe('CampaignManagement', () => {
 		await button(wrapper, 'New campaign').trigger('click')
 		await wrapper.get('form.campaign-management__create').trigger('submit')
 		expect(sent).toHaveLength(0)
-		expect(wrapper.get('#campaign-code-error').text()).toContain('Enter a code')
+		expect(wrapper.get('#campaign-type-error').text()).toContain('Choose a type')
 		expect(wrapper.get('#campaign-name-error').text()).toContain('Enter a name')
+		await wrapper.get('#campaign-type').setValue('__custom__')
+		await wrapper.get('form.campaign-management__create').trigger('submit')
+		expect(wrapper.get('#campaign-code-error').text()).toContain('Enter a code')
+		expect(sent).toHaveLength(0)
 	})
 
 	it('creates a draft', async () => {
@@ -82,12 +99,136 @@ describe('CampaignManagement', () => {
 		const wrapper = mountView()
 		await flushPromises()
 		await button(wrapper, 'New campaign').trigger('click')
+		await flushPromises()
+		await wrapper.get('#campaign-type').setValue('__custom__')
 		await wrapper.get('#campaign-code').setValue('SPRING')
 		await wrapper.get('#campaign-name').setValue('Spring')
 		await wrapper.get('form.campaign-management__create').trigger('submit')
 		await flushPromises()
 		expect(sent[0]).toMatchObject({ method: 'POST', body: { code: 'SPRING', name: 'Spring' } })
 		expect(wrapper.text()).toContain('Draft created')
+	})
+
+	it('offers the canonical types from the backend and creates one by its code', async () => {
+		sendImpl = () => ocs({ campaign: featured('draft') })
+		const wrapper = mountView()
+		await flushPromises()
+		await button(wrapper, 'New campaign').trigger('click')
+		await flushPromises()
+		const options = wrapper.findAll('#campaign-type option').map(o => o.attributes('value'))
+		expect(options).toEqual(['', 'INVITE_USER_CAMPAIGN', 'FEATURED_OFFERS_CAMPAIGN', '__custom__'])
+		await wrapper.get('#campaign-type').setValue('FEATURED_OFFERS_CAMPAIGN')
+		expect((wrapper.get('#campaign-name').element as HTMLInputElement).value).toBe('Featured Offers')
+		expect(wrapper.find('#campaign-code').exists()).toBe(false)
+		await wrapper.get('form.campaign-management__create').trigger('submit')
+		await flushPromises()
+		expect(sent[0]).toMatchObject({ method: 'POST', body: { code: 'FEATURED_OFFERS_CAMPAIGN', name: 'Featured Offers' } })
+	})
+
+	it('disables a type that already has a live campaign and says why', async () => {
+		typesImpl = () => catalogue({
+			INVITE_USER_CAMPAIGN: { state: 'draft', available: false, unavailableReason: 'EXISTS_DRAFT' },
+			FEATURED_OFFERS_CAMPAIGN: { state: 'active', available: false, unavailableReason: 'EXISTS_ACTIVE' },
+		})
+		const wrapper = mountView()
+		await flushPromises()
+		await button(wrapper, 'New campaign').trigger('click')
+		await flushPromises()
+		const invite = wrapper.get('#campaign-type option[value="INVITE_USER_CAMPAIGN"]')
+		expect(invite.attributes('disabled')).toBeDefined()
+		expect(invite.text()).toContain('a draft already exists')
+		expect(wrapper.get('#campaign-type option[value="FEATURED_OFFERS_CAMPAIGN"]').text()).toContain('already active')
+		expect(wrapper.get('#campaign-type option[value="__custom__"]').attributes('disabled')).toBeUndefined()
+	})
+
+	it('allows replacing a type whose only campaigns are retired', async () => {
+		typesImpl = () => catalogue({ FEATURED_OFFERS_CAMPAIGN: { state: 'retired_only', retiredCount: 2 } })
+		const wrapper = mountView()
+		await flushPromises()
+		await button(wrapper, 'New campaign').trigger('click')
+		await flushPromises()
+		expect(wrapper.get('#campaign-type option[value="FEATURED_OFFERS_CAMPAIGN"]').attributes('disabled')).toBeUndefined()
+		await wrapper.get('#campaign-type').setValue('FEATURED_OFFERS_CAMPAIGN')
+		expect(wrapper.text()).toContain('creates a new campaign with its own history')
+	})
+
+	it('shows the conflict when a canonical type was taken meanwhile', async () => {
+		sendImpl = () => ocsFailure({ code: 'CAMPAIGN_EXISTS', error: 'A campaign of this type already exists and is not retired' })
+		const wrapper = mountView()
+		await flushPromises()
+		await button(wrapper, 'New campaign').trigger('click')
+		await flushPromises()
+		await wrapper.get('#campaign-type').setValue('INVITE_USER_CAMPAIGN')
+		await wrapper.get('form.campaign-management__create').trigger('submit')
+		await flushPromises()
+		expect(wrapper.text()).toContain('already exists and is not retired')
+	})
+
+	it('hides the referral programme for a Featured Offers campaign and lets it activate', async () => {
+		getImpl = (url: string) => url.endsWith('/types')
+			? ocs(catalogue())
+			: url.endsWith('/8')
+				? ocs({ campaign: featured('draft'), referralConfig: null, offers: [] })
+				: ocs({ campaigns: [featured('draft')] })
+		sendImpl = () => ocs({ campaign: featured('active') })
+		const wrapper = mountView()
+		await flushPromises()
+		await wrapper.get('tbody tr').trigger('click')
+		await flushPromises()
+		expect(wrapper.text()).not.toContain('Save programme')
+		expect(wrapper.text()).toContain('Featured offers')
+		expect(button(wrapper, 'Activate').attributes('disabled')).toBeUndefined()
+		await button(wrapper, 'Activate').trigger('click')
+		await flushPromises()
+		expect(sent[0].url).toContain('/8/activate')
+	})
+
+	it('explains why a referral draft cannot activate yet', async () => {
+		const blocked = { ...campaign('draft'), code: 'INVITE_USER_CAMPAIGN', purpose: 'REFERRAL', canonical: true, activation: { ready: false, blockers: [{ code: 'REFERRAL_CONFIG_REQUIRED', message: 'A referral campaign needs a valid referral configuration before it can go live' }] } }
+		getImpl = (url: string) => url.endsWith('/types')
+			? ocs(catalogue())
+			: url.endsWith('/5')
+				? ocs({ campaign: blocked, referralConfig: null, offers: [] })
+				: ocs({ campaigns: [blocked] })
+		const wrapper = mountView()
+		await flushPromises()
+		await wrapper.get('tbody tr').trigger('click')
+		await flushPromises()
+		expect(wrapper.text()).toContain('needs a valid referral configuration')
+		expect(button(wrapper, 'Activate').attributes('disabled')).toBeDefined()
+	})
+
+	it('renames an active campaign and keeps its dates read-only', async () => {
+		getImpl = (url: string) => url.endsWith('/types')
+			? ocs(catalogue())
+			: url.endsWith('/5')
+				? ocs({ campaign: campaign('active'), referralConfig: config(), offers: [] })
+				: ocs({ campaigns: [campaign('active')] })
+		sendImpl = () => ocs({ campaign: { ...campaign('active'), name: 'Renamed' } })
+		const wrapper = mountView()
+		await flushPromises()
+		await wrapper.get('tbody tr').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('input[type="date"]').exists()).toBe(false)
+		await wrapper.get('#campaign-rename').setValue('Renamed')
+		await wrapper.get('form.campaign-detail__rename').trigger('submit')
+		await flushPromises()
+		expect(sent[0]).toMatchObject({ method: 'PUT', body: { name: 'Renamed' } })
+		expect(sent[0].url).toContain('/5/name')
+		expect(wrapper.text()).toContain('Campaign renamed')
+	})
+
+	it('cannot rename a retired campaign', async () => {
+		getImpl = (url: string) => url.endsWith('/types')
+			? ocs(catalogue())
+			: url.endsWith('/5')
+				? ocs({ campaign: campaign('retired'), referralConfig: null, offers: [] })
+				: ocs({ campaigns: [campaign('retired')] })
+		const wrapper = mountView()
+		await flushPromises()
+		await wrapper.get('tbody tr').trigger('click')
+		await flushPromises()
+		expect(wrapper.find('#campaign-rename').exists()).toBe(false)
 	})
 
 	it('saves the referral programme in seconds and shows what changed first', async () => {

@@ -11,8 +11,10 @@ namespace OCA\Libresign\Service\Campaign;
 use OCA\Libresign\Db\CampaignMapper;
 use OCA\Libresign\Db\CampaignReferralConfig;
 use OCA\Libresign\Db\CampaignReferralConfigMapper;
+use OCA\Libresign\Enum\Campaign\CampaignPurpose;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
+use OCA\Libresign\Exception\Campaign\CampaignRuleException;
 use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
 use OCP\IDBConnection;
 
@@ -34,7 +36,9 @@ class CampaignReferralConfigService {
 	}
 
 	/**
-	 * Creates or replaces the configuration.
+	 * Creates or replaces the configuration. Refused for a merchandising
+	 * Campaign, which has no referral behaviour (and so can never surface in
+	 * invitation discovery).
 	 *
 	 * @throws InvalidCampaignException
 	 * @throws CampaignNotFoundException
@@ -48,6 +52,9 @@ class CampaignReferralConfigService {
 			$campaign = $this->campaignMapper->findByIdForUpdate($campaignId);
 			if ($campaign === null) {
 				throw new CampaignNotFoundException('Campaign not found');
+			}
+			if ($campaign->getPurpose() === CampaignPurpose::MERCHANDISING) {
+				throw CampaignRuleException::purposeMismatch('A merchandising campaign does not take referral configuration');
 			}
 			if ($campaign->getStatusEnum() !== CampaignStatus::DRAFT) {
 				throw new InvalidCampaignException('Referral configuration can only be changed while the campaign is a draft');

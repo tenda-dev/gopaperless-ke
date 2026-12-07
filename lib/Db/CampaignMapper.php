@@ -54,10 +54,42 @@ class CampaignMapper extends QBMapper {
 	}
 
 	/**
+	 * The draft or active Campaign holding $code, if any. At most one can exist
+	 * for a canonical code (the database enforces it through code_unique_key),
+	 * and custom codes are unique for good, so the result is never ambiguous.
+	 *
+	 * There is deliberately no plain "find by code": several retired Campaigns
+	 * may share a canonical code, so such a lookup would return an arbitrary one.
+	 *
 	 * @throws Exception
 	 */
-	public function findByCode(string $code): ?Campaign {
-		return $this->findOne($this->selectBy('code', $code));
+	public function findNonRetiredByCode(string $code): ?Campaign {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.*')
+			->from($this->getTableName(), 'c')
+			->where($qb->expr()->eq('c.code', $qb->createNamedParameter($code, IQueryBuilder::PARAM_STR)))
+			->andWhere($qb->expr()->neq('c.status', $qb->createNamedParameter(CampaignStatus::RETIRED->value, IQueryBuilder::PARAM_STR)))
+			->orderBy('c.id', 'DESC')
+			->setMaxResults(1);
+
+		return $this->findOne($qb);
+	}
+
+	/**
+	 * Every Campaign that ever carried $code, newest first: the history of a
+	 * canonical identity.
+	 *
+	 * @return list<Campaign>
+	 * @throws Exception
+	 */
+	public function listByCode(string $code): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('c.*')
+			->from($this->getTableName(), 'c')
+			->where($qb->expr()->eq('c.code', $qb->createNamedParameter($code, IQueryBuilder::PARAM_STR)))
+			->orderBy('c.id', 'DESC');
+
+		return $this->findEntities($qb);
 	}
 
 	/**

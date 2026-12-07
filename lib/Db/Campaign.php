@@ -8,7 +8,9 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Db;
 
+use OCA\Libresign\Enum\Campaign\CampaignPurpose;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
+use OCA\Libresign\Enum\Campaign\CanonicalCampaign;
 use OCP\AppFramework\Db\Entity;
 use OCP\DB\Types;
 
@@ -25,6 +27,9 @@ use OCP\DB\Types;
  *
  * @method void setCode(string $code)
  * @method string getCode()
+ *
+ * @method void setCodeUniqueKey(?string $codeUniqueKey)
+ * @method ?string getCodeUniqueKey()
  *
  * @method void setName(string $name)
  * @method string getName()
@@ -50,6 +55,7 @@ use OCP\DB\Types;
 class Campaign extends Entity {
 	protected string $uuid = '';
 	protected string $code = '';
+	protected ?string $codeUniqueKey = null;
 	protected string $name = '';
 	protected string $status = CampaignStatus::DRAFT->value;
 	protected ?\DateTime $startsAt = null;
@@ -61,6 +67,7 @@ class Campaign extends Entity {
 	public function __construct() {
 		$this->addType('uuid', Types::STRING);
 		$this->addType('code', Types::STRING);
+		$this->addType('codeUniqueKey', Types::STRING);
 		$this->addType('name', Types::STRING);
 		$this->addType('status', Types::STRING);
 		$this->addType('startsAt', Types::DATETIME);
@@ -74,6 +81,29 @@ class Campaign extends Entity {
 		$now = new \DateTime('now', new \DateTimeZone('UTC'));
 		$this->setCreatedAt($now);
 		$this->setUpdatedAt(clone $now);
+	}
+
+	public function getCanonical(): ?CanonicalCampaign {
+		return CanonicalCampaign::fromCode($this->code);
+	}
+
+	/**
+	 * Derived from the immutable code; never stored.
+	 */
+	public function getPurpose(): CampaignPurpose {
+		return CanonicalCampaign::purposeOf($this->code);
+	}
+
+	/**
+	 * The value the database keeps unique (gp_campaign_code_unique_key). While a
+	 * Campaign is draft or active it is the code, so two such Campaigns cannot
+	 * share one. A retired canonical Campaign releases it (NULL) so a
+	 * replacement can be created; a retired custom Campaign keeps it, so custom
+	 * codes stay unique for good.
+	 */
+	public function syncCodeUniqueKey(): void {
+		$releases = $this->getStatusEnum() === CampaignStatus::RETIRED && $this->getCanonical() !== null;
+		$this->setCodeUniqueKey($releases ? null : $this->code);
 	}
 
 	public function getStatusEnum(): CampaignStatus {

@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace OCA\Libresign\Tests\Unit\Db;
 
 use OCA\Libresign\Db\Campaign;
+use OCA\Libresign\Enum\Campaign\CampaignPurpose;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
 
 final class CampaignTest extends \OCA\Libresign\Tests\Unit\TestCase {
@@ -75,5 +76,47 @@ final class CampaignTest extends \OCA\Libresign\Tests\Unit\TestCase {
 
 		$campaign->setStatusEnum(CampaignStatus::RETIRED);
 		$this->assertFalse($campaign->acceptsActivityAt(new \DateTime('2026-01-15')));
+	}
+	public function testPurposeIsDerivedFromTheCodeAndNeverStored(): void {
+		$campaign = $this->valid();
+		$this->assertSame(CampaignPurpose::CUSTOM, $campaign->getPurpose());
+		$this->assertNull($campaign->getCanonical());
+
+		$campaign->setCode('FEATURED_OFFERS_CAMPAIGN');
+		$this->assertSame(CampaignPurpose::MERCHANDISING, $campaign->getPurpose());
+		$campaign->setCode('INVITE_USER_CAMPAIGN');
+		$this->assertSame(CampaignPurpose::REFERRAL, $campaign->getPurpose());
+		$this->assertNotContains('purpose', array_keys($campaign->getFieldTypes()));
+	}
+
+	public function testTheUniquenessKeyMapsToTheMigrationColumn(): void {
+		$this->assertSame('code_unique_key', $this->valid()->propertyToColumn('codeUniqueKey'));
+		$this->assertSame('codeUniqueKey', $this->valid()->columnToProperty('code_unique_key'));
+		$this->assertNull($this->valid()->getCodeUniqueKey(), 'unset until the service assigns it');
+	}
+
+	/**
+	 * @dataProvider keyRules
+	 */
+	public function testTheUniquenessKeyFollowsTheLifecycle(string $code, CampaignStatus $status, ?string $expected): void {
+		$campaign = $this->valid();
+		$campaign->setCode($code);
+		$campaign->setStatusEnum($status);
+
+		$campaign->syncCodeUniqueKey();
+
+		$this->assertSame($expected, $campaign->getCodeUniqueKey());
+	}
+
+	public static function keyRules(): array {
+		return [
+			'custom draft keeps it' => ['LAUNCH', CampaignStatus::DRAFT, 'LAUNCH'],
+			'custom active keeps it' => ['LAUNCH', CampaignStatus::ACTIVE, 'LAUNCH'],
+			'custom retired keeps it' => ['LAUNCH', CampaignStatus::RETIRED, 'LAUNCH'],
+			'canonical draft keeps it' => ['FEATURED_OFFERS_CAMPAIGN', CampaignStatus::DRAFT, 'FEATURED_OFFERS_CAMPAIGN'],
+			'canonical active keeps it' => ['INVITE_USER_CAMPAIGN', CampaignStatus::ACTIVE, 'INVITE_USER_CAMPAIGN'],
+			'canonical retired releases it' => ['FEATURED_OFFERS_CAMPAIGN', CampaignStatus::RETIRED, null],
+			'a lookalike is custom and keeps it' => ['featured_offers_campaign', CampaignStatus::RETIRED, 'featured_offers_campaign'],
+		];
 	}
 }

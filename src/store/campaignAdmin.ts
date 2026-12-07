@@ -7,6 +7,8 @@ import { generateOcsUrl } from '@nextcloud/router'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+import type { CampaignPurpose } from '@/constants/campaign'
+
 export type CampaignStatus = 'draft' | 'active' | 'retired'
 
 export interface CampaignDto {
@@ -20,6 +22,29 @@ export interface CampaignDto {
 	createdBy: string
 	createdAt: string
 	updatedAt: string
+	purpose: CampaignPurpose
+	canonical: boolean
+	activation?: { ready: boolean, blockers: ActivationBlocker[] }
+}
+
+export interface ActivationBlocker {
+	code: string
+	message: string
+}
+
+export type CampaignTypeState = 'none' | 'draft' | 'active' | 'retired_only'
+
+/** One creatable canonical type, as the backend reports it. */
+export interface CampaignTypeDto {
+	code: string
+	label: string
+	defaultName: string
+	purpose: CampaignPurpose
+	state: CampaignTypeState
+	current: { id: number, uuid: string, status: CampaignStatus } | null
+	retiredCount: number
+	available: boolean
+	unavailableReason: string | null
 }
 
 export interface ReferralConfigDto {
@@ -71,6 +96,20 @@ export const useCampaignAdminStore = defineStore('campaignAdmin', () => {
 
 	const saving = ref(false)
 
+	const types = ref<CampaignTypeDto[]>([])
+	const typesError = ref<string | null>(null)
+
+	async function fetchTypes(): Promise<void> {
+		typesError.value = null
+		try {
+			const { data } = await axios.get(generateOcsUrl(BASE + '/types'))
+			types.value = data?.ocs?.data?.types ?? []
+		} catch (err) {
+			types.value = []
+			typesError.value = failure(err, 'Campaign types could not be loaded.').error
+		}
+	}
+
 	async function fetchCampaigns(): Promise<void> {
 		loading.value = true
 		loadError.value = null
@@ -119,9 +158,25 @@ export const useCampaignAdminStore = defineStore('campaignAdmin', () => {
 		try {
 			const { data } = await axios.post(generateOcsUrl(BASE), input)
 			campaigns.value = [data?.ocs?.data?.campaign as CampaignDto, ...campaigns.value]
+			await fetchTypes()
 			return { ok: true }
 		} catch (err) {
+			// A refused create (type taken, lookalike code) can mean the catalogue is stale.
+			void fetchTypes()
 			return failure(err, 'The campaign could not be created.')
+		} finally {
+			saving.value = false
+		}
+	}
+
+	async function rename(id: number, name: string): Promise<Outcome> {
+		saving.value = true
+		try {
+			const { data } = await axios.put(generateOcsUrl(BASE + '/{id}/name', { id }), { name })
+			applyCampaign(data?.ocs?.data?.campaign as CampaignDto)
+			return { ok: true }
+		} catch (err) {
+			return failure(err, 'The campaign could not be renamed.')
 		} finally {
 			saving.value = false
 		}
@@ -132,8 +187,16 @@ export const useCampaignAdminStore = defineStore('campaignAdmin', () => {
 		try {
 			const { data } = await axios.post(generateOcsUrl(BASE + '/{id}/' + action, { id }))
 			applyCampaign(data?.ocs?.data?.campaign as CampaignDto)
+			if (action === 'retire') {
+				// Retiring a canonical campaign frees its type for a replacement.
+				await fetchTypes()
+			}
 			return { ok: true }
 		} catch (err) {
+			if (action === 'activate') {
+				// Blockers may have changed since the detail was loaded.
+				void openCampaign(id)
+			}
 			return failure(err, fallback)
 		} finally {
 			saving.value = false
@@ -185,6 +248,7 @@ export const useCampaignAdminStore = defineStore('campaignAdmin', () => {
 	return {
 		campaigns, loading, loadError,
 		selected, referralConfig, offers, detailLoading, detailError, saving,
+		types, typesError, fetchTypes, rename,
 		fetchCampaigns, openCampaign, closeCampaign, createDraft, activate, retire,
 		saveReferralConfig, associateOffer, dissociateOffer,
 	}

@@ -13,6 +13,7 @@ use OCA\Libresign\Db\CampaignReferralConfig;
 use OCA\Libresign\Db\CampaignReferralConfigMapper;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
+use OCA\Libresign\Exception\Campaign\CampaignRuleException;
 use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
 use OCA\Libresign\Service\Campaign\CampaignReferralConfigService;
 use OCA\Libresign\Service\Campaign\ReferralConfigInput;
@@ -101,5 +102,33 @@ final class CampaignReferralConfigServiceTest extends \OCA\Libresign\Tests\Unit\
 		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig('LINK_CLICKED'));
 		$this->expectException(InvalidCampaignException::class);
 		$this->service->assertActivatable(5);
+	}
+	public function testAMerchandisingCampaignRefusesReferralConfigurationAndRollsBack(): void {
+		$featured = $this->campaign(CampaignStatus::DRAFT);
+		$featured->setCode('FEATURED_OFFERS_CAMPAIGN');
+		$this->campaigns->method('findByIdForUpdate')->willReturn($featured);
+		$this->configs->expects($this->never())->method('insert');
+		$this->configs->expects($this->never())->method('update');
+		$this->db->expects($this->once())->method('rollBack');
+		$this->db->expects($this->never())->method('commit');
+
+		try {
+			$this->service->save(5, $this->input());
+			$this->fail('Referral configuration must not attach to a merchandising campaign');
+		} catch (CampaignRuleException $e) {
+			$this->assertSame(CampaignRuleException::PURPOSE_MISMATCH, $e->errorCode);
+			$this->assertSame(409, $e->httpStatus);
+		}
+	}
+
+	public function testAReferralCampaignAcceptsItsConfiguration(): void {
+		$invite = $this->campaign(CampaignStatus::DRAFT);
+		$invite->setCode('INVITE_USER_CAMPAIGN');
+		$this->campaigns->method('findByIdForUpdate')->willReturn($invite);
+		$this->configs->method('findByCampaignId')->willReturn(null);
+		$this->configs->expects($this->once())->method('insert')->willReturnArgument(0);
+		$this->db->expects($this->once())->method('commit');
+
+		$this->service->save(5, $this->input());
 	}
 }

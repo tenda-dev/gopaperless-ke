@@ -10,8 +10,12 @@ namespace OCA\Libresign\Service\Campaign;
 
 use OCA\Libresign\Db\Campaign;
 use OCA\Libresign\Db\CampaignMapper;
+use OCA\Libresign\Enum\Campaign\CampaignPurpose;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
+use OCA\Libresign\Enum\Campaign\CanonicalCampaign;
+use OCA\Libresign\Exception\Campaign\CampaignExistsException;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
+use OCA\Libresign\Exception\Campaign\CampaignRuleException;
 use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
@@ -23,6 +27,12 @@ use Ramsey\Uuid\Uuid;
  *
  * Every transition runs under a lock on the Campaign row, so concurrent
  * lifecycle changes and the writers that depend on the status serialise.
+ *
+ * Code uniqueness is owned by the database through `code_unique_key`: it holds
+ * the code while a Campaign is draft or active, is released (NULL) when a
+ * canonical Campaign is retired, and is kept when a custom one is retired. Many
+ * retired instances of a canonical code can therefore coexist, while two
+ * non-retired ones cannot, however concurrent the requests.
  */
 class CampaignService {
 	public function __construct(
@@ -34,6 +44,7 @@ class CampaignService {
 
 	/**
 	 * @throws InvalidCampaignException
+	 * @throws CampaignExistsException a canonical Campaign that is not retired already holds the code
 	 * @throws Exception
 	 */
 	public function createDraft(
@@ -43,9 +54,14 @@ class CampaignService {
 		?\DateTimeInterface $startsAt = null,
 		?\DateTimeInterface $endsAt = null,
 	): Campaign {
+		$code = trim($code);
+		if (CanonicalCampaign::imitates($code)) {
+			throw CampaignRuleException::useCanonicalType($code);
+		}
+
 		$campaign = new Campaign();
 		$campaign->setUuid(Uuid::uuid4()->toString());
-		$campaign->setCode(trim($code));
+		$campaign->setCode($code);
 		$campaign->setName(trim($name));
 		$campaign->setCreatedBy($createdBy);
 		if ($startsAt !== null) {
@@ -55,11 +71,25 @@ class CampaignService {
 			$campaign->setEndsAt($this->toUtc($endsAt));
 		}
 		$this->validate($campaign);
+		$campaign->syncCodeUniqueKey();
+
+		$canonical = $campaign->getCanonical() !== null;
+		if ($canonical) {
+			// Friendly answer for the common case. Not the guarantee: two requests
+			// can both get here, and the unique key below decides between them.
+			$existing = $this->campaignMapper->findNonRetiredByCode($code);
+			if ($existing !== null) {
+				throw new CampaignExistsException($existing);
+			}
+		}
 
 		try {
 			return $this->campaignMapper->insert($campaign);
 		} catch (Exception $e) {
 			if ($e->getReason() === Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+				if ($canonical) {
+					throw new CampaignExistsException($this->campaignMapper->findNonRetiredByCode($code), $e);
+				}
 				throw new InvalidCampaignException('A campaign with this code already exists', 0, $e);
 			}
 			throw $e;
@@ -67,10 +97,11 @@ class CampaignService {
 	}
 
 	/**
-	 * A draft is fully editable apart from its code. Once active, only the
-	 * name and the end of the window may change: the start has already been
-	 * relied on by activity attributed to the Campaign. A retired Campaign is
-	 * a record and cannot be edited.
+	 * Only a draft can change its window (and its name through here). An active
+	 * Campaign has already had activity attributed to its window, so the window
+	 * is fixed: to operate differently, retire it and create a replacement. An
+	 * active Campaign can still be renamed (rename()); a retired one is a record
+	 * and cannot change at all.
 	 *
 	 * @throws InvalidCampaignException
 	 * @throws CampaignNotFoundException
@@ -82,19 +113,32 @@ class CampaignService {
 		?\DateTimeInterface $endsAt,
 	): Campaign {
 		return $this->underLock($campaignId, function (Campaign $campaign) use ($name, $startsAt, $endsAt): Campaign {
-			$status = $campaign->getStatusEnum();
-			if ($status === CampaignStatus::RETIRED) {
-				throw new InvalidCampaignException('A retired campaign cannot be edited');
-			}
+			$this->assertDraft($campaign, 'edited');
 
-			$newStart = $startsAt === null ? null : $this->toUtc($startsAt);
-			if ($status === CampaignStatus::ACTIVE && $newStart != $campaign->getStartsAt()) {
-				throw new InvalidCampaignException('The start of an active campaign cannot be changed');
+			$campaign->setName(trim($name));
+			$campaign->setStartsAt($startsAt === null ? null : $this->toUtc($startsAt));
+			$campaign->setEndsAt($endsAt === null ? null : $this->toUtc($endsAt));
+			$this->validate($campaign);
+
+			return $this->touchAndSave($campaign);
+		});
+	}
+
+	/**
+	 * The display name is presentation: it can change while the Campaign is a
+	 * draft or active without touching its code, purpose, window, configuration
+	 * or Offers. A retired Campaign cannot be renamed.
+	 *
+	 * @throws InvalidCampaignException
+	 * @throws CampaignNotFoundException
+	 */
+	public function rename(int $campaignId, string $name): Campaign {
+		return $this->underLock($campaignId, function (Campaign $campaign) use ($name): Campaign {
+			if ($campaign->getStatusEnum() === CampaignStatus::RETIRED) {
+				throw CampaignRuleException::retired('A retired campaign cannot be renamed');
 			}
 
 			$campaign->setName(trim($name));
-			$campaign->setStartsAt($newStart);
-			$campaign->setEndsAt($endsAt === null ? null : $this->toUtc($endsAt));
 			$this->validate($campaign);
 
 			return $this->touchAndSave($campaign);
@@ -119,7 +163,10 @@ class CampaignService {
 			}
 
 			$this->validate($campaign);
-			$this->assertReadyToActivate($campaign);
+			$blockers = $this->activationBlockers($campaign);
+			if ($blockers !== []) {
+				throw CampaignRuleException::activationBlocked($blockers);
+			}
 
 			$campaign->setStatusEnum(CampaignStatus::ACTIVE);
 
@@ -139,22 +186,70 @@ class CampaignService {
 				return $campaign;
 			}
 			$campaign->setStatusEnum(CampaignStatus::RETIRED);
+			// Same row, same transaction: a canonical Campaign releases its code in
+			// the instant it stops being current; a custom one keeps it.
+			$campaign->syncCodeUniqueKey();
 
 			return $this->touchAndSave($campaign);
 		});
 	}
 
 	/**
-	 * Conditions a draft must meet before it can go live. A window that has
-	 * already closed could never accept activity, and any referral
-	 * configuration must be valid.
+	 * What stops a Campaign from going live, by purpose. The single source for
+	 * both activate() and the management API, so the interface can explain why
+	 * Activate is unavailable without restating the rules.
+	 *
+	 * - Every Campaign: its window must not already have closed.
+	 * - Referral: a valid referral configuration must exist.
+	 * - Merchandising: nothing further. It may go live with no Offers; whether it
+	 *   has anything sellable is readiness, a separate, derived matter.
+	 * - Custom: unchanged. No configuration is required, but one that exists
+	 *   must be valid.
+	 *
+	 * Only a draft can be activated, so any other status has no blockers to report.
+	 *
+	 * @return list<array{code: string, message: string}>
 	 */
-	private function assertReadyToActivate(Campaign $campaign): void {
+	public function activationBlockers(Campaign $campaign): array {
+		if ($campaign->getStatusEnum() !== CampaignStatus::DRAFT) {
+			return [];
+		}
+
+		$blockers = [];
 		$endsAt = $campaign->getEndsAt();
 		if ($endsAt !== null && $endsAt <= new \DateTime('now', new \DateTimeZone('UTC'))) {
-			throw new InvalidCampaignException('The campaign window has already ended');
+			$blockers[] = ['code' => 'WINDOW_ENDED', 'message' => 'The campaign window has already ended'];
 		}
-		$this->referralConfig->assertActivatable($campaign->getId());
+
+		$purpose = $campaign->getPurpose();
+		if ($purpose === CampaignPurpose::MERCHANDISING) {
+			return $blockers;
+		}
+
+		$campaignId = $campaign->getId();
+		if ($purpose === CampaignPurpose::REFERRAL && $this->referralConfig->get($campaignId) === null) {
+			$blockers[] = ['code' => 'REFERRAL_CONFIG_REQUIRED', 'message' => 'A referral campaign needs a valid referral configuration before it can go live'];
+
+			return $blockers;
+		}
+
+		try {
+			$this->referralConfig->assertActivatable($campaignId);
+		} catch (InvalidCampaignException $e) {
+			$blockers[] = ['code' => 'REFERRAL_CONFIG_INVALID', 'message' => $e->getMessage()];
+		}
+
+		return $blockers;
+	}
+
+	private function assertDraft(Campaign $campaign, string $verb): void {
+		$status = $campaign->getStatusEnum();
+		if ($status === CampaignStatus::RETIRED) {
+			throw CampaignRuleException::retired('A retired campaign cannot be ' . $verb);
+		}
+		if ($status === CampaignStatus::ACTIVE) {
+			throw CampaignRuleException::notDraft('An active campaign can only be renamed; its dates cannot be changed');
+		}
 	}
 
 	/**

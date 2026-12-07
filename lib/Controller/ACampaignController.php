@@ -12,7 +12,9 @@ use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Db\Campaign;
 use OCA\Libresign\Db\CampaignOffer;
 use OCA\Libresign\Db\CampaignReferralConfig;
+use OCA\Libresign\Exception\Campaign\CampaignExistsException;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
+use OCA\Libresign\Exception\Campaign\CampaignRuleException;
 use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
 use OCA\Libresign\Exception\LibresignException;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;
@@ -55,6 +57,19 @@ abstract class ACampaignController extends AEnvironmentAwareController {
 
 		try {
 			return $work();
+		} catch (CampaignExistsException $e) {
+			return new DataResponse([
+				'success' => false,
+				'code' => 'CAMPAIGN_EXISTS',
+				'error' => $e->getMessage(),
+				'existing' => $e->existing === null ? null : [
+					'id' => $e->existing->getId(),
+					'uuid' => $e->existing->getUuid(),
+					'status' => $e->existing->getStatusEnum()->value,
+				],
+			], Http::STATUS_CONFLICT);
+		} catch (CampaignRuleException $e) {
+			return new DataResponse(['success' => false, 'code' => $e->errorCode, 'error' => $e->getMessage()] + $e->context, $e->httpStatus);
 		} catch (InvalidCampaignException $e) {
 			return new DataResponse(['success' => false, 'code' => 'INVALID_CAMPAIGN', 'error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (CampaignNotFoundException) {
@@ -85,6 +100,10 @@ abstract class ACampaignController extends AEnvironmentAwareController {
 			'id' => $campaign->getId(),
 			'uuid' => $campaign->getUuid(),
 			'code' => $campaign->getCode(),
+			// Derived from the code, never stored: the interface renders it and
+			// holds no copy of which code means what.
+			'purpose' => $campaign->getPurpose()->value,
+			'canonical' => $campaign->getCanonical() !== null,
 			'name' => $campaign->getName(),
 			'status' => $campaign->getStatusEnum()->value,
 			'startsAt' => $campaign->getStartsAt()?->format(DATE_ATOM),
