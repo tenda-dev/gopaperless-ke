@@ -10,18 +10,27 @@ namespace OCA\Libresign\Service;
 use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Db\RequesterEmailIdentity;
 use OCA\Libresign\Db\RequesterEmailIdentityMapper;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IConfig;
 use OCP\IDBConnection;
 
 class RequesterIdentityService {
 	/** User value: the address the person works as, set only after a SecurySign identity check. */
 	public const ACTIVE_PROFILE = 'active_profile';
+	/** User value: unix time of the last passed identity check for ACTIVE_PROFILE. */
+	public const ACTIVE_PROFILE_VERIFIED_AT = 'active_profile_verified_at';
+	/**
+	 * Work mode (unmetered signing) lapses this long after the identity check
+	 * that enabled it; the person re-verifies by switching profiles again.
+	 */
+	public const PROFILE_REVERIFY_SECONDS = 30 * 24 * 60 * 60;
 
 	public function __construct(
 		private RequesterEmailIdentityMapper $mapper,
 		private SecurySignService $securySignService,
 		private IDBConnection $db,
 		private IConfig $config,
+		private ITimeFactory $time,
 	) {
 	}
 
@@ -33,6 +42,13 @@ class RequesterIdentityService {
 	public function workAddress(string $userId): ?string {
 		$chosen = self::normalizeEmail($this->config->getUserValue($userId, Application::APP_ID, self::ACTIVE_PROFILE));
 		if ($chosen === '') {
+			return null;
+		}
+		// Work mode is unmetered signing, so the identity check behind it must be
+		// fresh: without a recent verification the person falls back to metered
+		// signing until they switch profiles (and pass the check) again.
+		$verifiedAt = (int)$this->config->getUserValue($userId, Application::APP_ID, self::ACTIVE_PROFILE_VERIFIED_AT, '0');
+		if ($verifiedAt <= 0 || $this->time->getTime() - $verifiedAt > self::PROFILE_REVERIFY_SECONDS) {
 			return null;
 		}
 		foreach ($this->getForUser($userId) as $identity) {
