@@ -91,6 +91,7 @@ import { FILE_STATUS, SIGN_REQUEST_STATUS } from '../constants.js'
  * 	statusText?: string
  * 	url?: string
  * 	signatureMethods?: SignatureMethodsRecord
+ * 	requested_by?: { userId: string, displayName: string | null, requestedAs?: string | null }
  * 	settings?: SignDocumentSettings
  * 	files?: SignDocumentFile[]
  * 	signers?: SignDocumentSigner[]

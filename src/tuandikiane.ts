@@ -72,7 +72,7 @@ function close(): void {
 
 function failed(error: unknown): void {
 	close()
-	const response = (error as undefined | { response?: { status: number, data?: { message?: string } } }).response
+	const response = (error as undefined | { response?: { status: number, data?: { message?: string } } })?.response
 	if (response?.status === 410) {
 		// Sent, expired or taken meanwhile: the page says which.
 		window.location.reload()
