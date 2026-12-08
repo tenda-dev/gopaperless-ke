@@ -28,6 +28,7 @@ class FileDataAssembler {
 		private IURLGenerator $urlGenerator,
 		private IUserManager $userManager,
 		private FileService $fileService,
+		private \OCP\IUserSession $userSession,
 	) {
 	}
 
@@ -84,7 +85,9 @@ class FileDataAssembler {
 		$fileData->requested_by = [
 			'userId' => $file->getUserId(),
 			'displayName' => $this->userManager->get($file->getUserId())->getDisplayName(),
-			'requestedAs' => $file->getRequestedAs(),
+			// The requester's work address is personal data: only signed-in viewers
+			// see it. Anonymous validation responses (public by uuid) get null.
+			'requestedAs' => $this->userSession->getUser() !== null ? $file->getRequestedAs() : null,
 		];
 		$fileData->file = $this->urlGenerator->linkToRoute('libresign.page.getPdf', ['uuid' => $file->getUuid()]);
 
