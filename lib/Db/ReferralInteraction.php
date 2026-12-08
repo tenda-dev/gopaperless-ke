@@ -53,7 +53,7 @@ class ReferralInteraction extends Entity {
 	protected int $invitationId = 0;
 	protected int $campaignId = 0;
 	protected string $interactionId = '';
-	protected string $kind = self::KIND_LINK_CLICK;
+	protected string $kind = '';
 	protected ?string $fingerprintHash = null;
 	protected string $dedupKey = '';
 	protected ?\DateTime $attributionExpiresAt = null;
