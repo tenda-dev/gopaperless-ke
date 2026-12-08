@@ -22,6 +22,14 @@ final class ReferralConversionKey {
 	}
 
 	/**
+	 * One conversion per invitation handed to the mail transport, however many
+	 * times the hand-off is retried or the message resent.
+	 */
+	public static function forHandoff(int $invitationId): string {
+		return hash('sha256', 'handoff:' . $invitationId);
+	}
+
+	/**
 	 * One conversion per invited account within a Campaign.
 	 */
 	public static function forUser(int $campaignId, string $invitedUserId): string {

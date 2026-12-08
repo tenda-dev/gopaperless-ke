@@ -15,18 +15,22 @@ use OCA\Libresign\Db\ReferralConversion;
 use OCA\Libresign\Db\ReferralConversionMapper;
 use OCA\Libresign\Db\ReferralInteraction;
 use OCA\Libresign\Db\ReferralInteractionMapper;
+use OCA\Libresign\Db\ReferralInvitation;
 use OCA\Libresign\Db\ReferralInvitationMapper;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
 use OCA\Libresign\Enum\Referral\ConversionStatus;
+use OCA\Libresign\Enum\Referral\InvitationStatus;
 use OCA\Libresign\Enum\Referral\ReferralQualifyingAction;
 use OCA\Libresign\Enum\Referral\ReferralTrigger;
 use OCA\Libresign\Enum\Reward\RewardOutcome;
 use OCA\Libresign\Service\Referral\Evaluator\FirstLoginEvaluator;
 use OCA\Libresign\Service\Referral\Evaluator\FirstPaidPurchaseEvaluator;
 use OCA\Libresign\Service\Referral\Evaluator\FirstSignatureEvaluator;
+use OCA\Libresign\Service\Referral\Evaluator\HandoffEvaluator;
 use OCA\Libresign\Service\Referral\Evaluator\LinkClickedEvaluator;
 use OCA\Libresign\Service\Referral\Evaluator\QualifyingActionEvaluator;
 use OCA\Libresign\Service\Referral\Evaluator\RegistrationCompletedEvaluator;
+use OCA\Libresign\Service\Referral\Policy\ReferralUsageService;
 use OCA\Libresign\Service\Reward\ConversionRef;
 use OCA\Libresign\Service\Reward\RewardService;
 use OCP\DB\Exception;
@@ -66,6 +70,7 @@ class ReferralQualificationService {
 		private RewardService $rewardService,
 		private IDBConnection $db,
 		private LoggerInterface $logger,
+		private ReferralUsageService $usage,
 		?array $evaluators = null,
 	) {
 		$evaluators ??= [
@@ -74,6 +79,7 @@ class ReferralQualificationService {
 			new FirstLoginEvaluator(),
 			new FirstSignatureEvaluator(),
 			new FirstPaidPurchaseEvaluator(),
+			new HandoffEvaluator(),
 		];
 		foreach ($evaluators as $evaluator) {
 			$this->evaluators[$evaluator->action()->value] = $evaluator;
@@ -106,6 +112,53 @@ class ReferralQualificationService {
 			$this->qualify($conversion, $config);
 		} catch (\Throwable $e) {
 			$this->logger->error('Referral click qualification failed', ['exception' => $e]);
+		}
+	}
+
+	/**
+	 * Processes the recorded hand-off of an invitation: the first-hand-off call
+	 * and the recovery job both come through here.
+	 *
+	 * An invitation that is no longer active (revoked or expired) never
+	 * qualifies. The daily rewardable limit is taken for the day of the
+	 * hand-off, inside the same transaction as the conversion, so a retry on a
+	 * later day cannot bypass it and a rollback gives the slot back.
+	 *
+	 * The conversion has no invited account and no interaction; its identity is
+	 * the invitation alone, so repeating this never makes a second conversion,
+	 * and the reward service issues once per conversion.
+	 */
+	public function onInvitationHandedOff(ReferralInvitation $invitation): void {
+		try {
+			$now = $this->now();
+			if ($invitation->getStatusEnum() !== InvitationStatus::ACTIVE) {
+				return;
+			}
+			$campaign = $this->campaignMapper->findById($invitation->getCampaignId());
+			$config = $this->configMapper->findByCampaignId($invitation->getCampaignId());
+			if ($campaign === null || $config === null || !$campaign->acceptsActivityAt($now)) {
+				return;
+			}
+			if (!$this->evaluatorFor($config)?->qualifies(new QualificationContext(ReferralTrigger::INVITATION_HANDED_OFF, $now))) {
+				return;
+			}
+
+			$conversion = new ReferralConversion();
+			$conversion->setCampaignId($campaign->getId());
+			$conversion->setInvitationId($invitation->getId());
+			$conversion->setQualifyingAction($config->getQualifyingAction());
+			$conversion->setConversionKey(ReferralConversionKey::forHandoff($invitation->getId()));
+
+			if ($this->conversionMapper->findByKey($conversion->getConversionKey()) !== null) {
+				// Already processed; reward settlement is reconciliation's job.
+				return;
+			}
+			$inviter = $invitation->getInviterUserId();
+			$day = $this->usage->prepareRewardable($inviter, $invitation->getMailHandoffAt() ?? $now);
+
+			$this->qualify($conversion, $config, $inviter, $day);
+		} catch (\Throwable $e) {
+			$this->logger->error('Referral hand-off qualification failed', ['exception' => $e, 'invitationId' => $invitation->getId()]);
 		}
 	}
 
@@ -223,8 +276,10 @@ class ReferralQualificationService {
 			return;
 		}
 		// Click campaigns qualify at the click; there is nothing to bind. A
-		// retired Campaign takes no new activity. Inviting yourself never counts.
-		if ($config->getQualifyingActionEnum() === ReferralQualifyingAction::LINK_CLICKED
+		// hand-off campaign qualifies on the inviter's own event, never on an
+		// invited account. A retired Campaign takes no new activity. Inviting
+		// yourself never counts.
+		if (in_array($config->getQualifyingActionEnum(), [ReferralQualifyingAction::LINK_CLICKED, ReferralQualifyingAction::INVITATION_SENT], true)
 			|| !$campaign->acceptsActivityAt($now)
 			|| $invitation->getInviterUserId() === $userId) {
 			return;
@@ -304,7 +359,7 @@ class ReferralQualificationService {
 	 * slot left" and both take it. Reward settlement runs after the lock is
 	 * released, in its own transaction.
 	 */
-	private function qualify(ReferralConversion $conversion, CampaignReferralConfig $config): void {
+	private function qualify(ReferralConversion $conversion, CampaignReferralConfig $config, ?string $rewardableInviter = null, ?string $rewardableDay = null): void {
 		$this->db->beginTransaction();
 
 		try {
@@ -334,6 +389,17 @@ class ReferralQualificationService {
 					$this->conversionMapper->update($conversion);
 				}
 				$this->db->commit();
+
+				return;
+			}
+
+			// Daily rewardable limit (hand-off conversions only). Taken here, inside
+			// the transaction: refusing it writes nothing, and a rollback below
+			// returns the slot with the rest of the work.
+			if ($rewardableInviter !== null && $rewardableDay !== null && $stored === null
+				&& !$this->usage->tryReserveRewardable($rewardableInviter, $rewardableDay)) {
+				$this->db->rollBack();
+				$this->logger->info('Referral hand-off not rewardable: daily limit reached', ['invitationId' => $conversion->getInvitationId()]);
 
 				return;
 			}

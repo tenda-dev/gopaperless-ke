@@ -85,6 +85,24 @@ class CampaignRewardMapper extends QBMapper {
 	}
 
 	/**
+	 * Rewards actually issued for a Campaign.
+	 *
+	 * @throws Exception
+	 */
+	public function countIssued(int $campaignId): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select($qb->func()->count('*', 'cnt'))
+			->from($this->getTableName(), 'r')
+			->where($qb->expr()->eq('r.campaign_id', $qb->createNamedParameter($campaignId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('r.status', $qb->createNamedParameter(RewardStatus::ISSUED->value, IQueryBuilder::PARAM_STR)));
+		$result = $qb->executeQuery();
+		$count = (int)$result->fetchOne();
+		$result->closeCursor();
+
+		return $count;
+	}
+
+	/**
 	 * Rewards that still owe an entitlement: failed ones, and claims that
 	 * outlived the transaction that made them. Oldest first, bounded.
 	 *

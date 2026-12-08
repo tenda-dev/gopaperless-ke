@@ -27,6 +27,8 @@ use OCA\Libresign\Service\Reward\ConversionRef;
 use OCA\Libresign\Service\Reward\RewardResult;
 use OCA\Libresign\Service\Reward\RewardService;
 use OCA\Libresign\Tests\Unit\Service\Campaign\CampaignFixtures;
+use OCA\Libresign\Enum\Referral\InvitationStatus;
+use OCA\Libresign\Service\Referral\Policy\ReferralUsageService;
 use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
@@ -43,6 +45,8 @@ final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\T
 	private RewardService&MockObject $rewards;
 	private IDBConnection&MockObject $db;
 	private LoggerInterface&MockObject $logger;
+	private ReferralUsageService&MockObject $usage;
+	private bool $rewardableSlotFree = true;
 	private ReferralQualificationService $service;
 
 	public function setUp(): void {
@@ -56,9 +60,12 @@ final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\T
 		$this->rewards = $this->createMock(RewardService::class);
 		$this->db = $this->createMock(IDBConnection::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->usage = $this->createMock(ReferralUsageService::class);
+		$this->usage->method('prepareRewardable')->willReturn('2026-12-08');
+		$this->usage->method('tryReserveRewardable')->willReturnCallback(fn (): bool => $this->rewardableSlotFree);
 		$this->service = new ReferralQualificationService(
 			$this->campaigns, $this->configs, $this->invitations, $this->interactions,
-			$this->conversions, $this->attribution, $this->rewards, $this->db, $this->logger,
+			$this->conversions, $this->attribution, $this->rewards, $this->db, $this->logger, $this->usage,
 		);
 	}
 
@@ -67,6 +74,7 @@ final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\T
 		$invitation->setId(3);
 		$invitation->setCampaignId(5);
 		$invitation->setInviterUserId($inviter);
+		$invitation->setStatusEnum(InvitationStatus::ACTIVE);
 
 		return $invitation;
 	}
@@ -481,5 +489,173 @@ final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\T
 		$this->service->applyVerifiedEvent($conversion, ReferralTrigger::FIRST_LOGIN);
 
 		$this->assertSame(ConversionStatus::PENDING, $conversion->getStatusEnum());
+	}
+	public function testAnInvitationSentConfigurationIsInertAndNeverCreatesAConversionOrReward(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->attribution->method('resolve')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->conversions->expects($this->never())->method('update');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onLinkConfirmed($this->interaction());
+		foreach ([ReferralTrigger::ACCOUNT_CREATED, ReferralTrigger::FIRST_LOGIN, ReferralTrigger::DOCUMENT_SIGNED, ReferralTrigger::PAYMENT_COMPLETED, ReferralTrigger::INVITATION_HANDED_OFF] as $trigger) {
+			$this->service->onAccountEvent($trigger, 'bob', 'cookie');
+		}
+	}
+	public function testAFirstHandoffQualifiesOnceAndRewardsTheInviter(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(0);
+		$this->conversions->expects($this->once())->method('insert')->willReturnCallback(function (ReferralConversion $c) {
+			$this->assertSame(ConversionStatus::QUALIFIED, $c->getStatusEnum());
+			$this->assertSame(ReferralConversionKey::forHandoff(3), $c->getConversionKey());
+			$this->assertSame('INVITATION_SENT', $c->getQualifyingAction());
+			$this->assertNull($c->getInvitedUserId());
+			$this->assertNull($c->getInteractionId());
+			$c->setId(77);
+
+			return $c;
+		});
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->rewards->expects($this->once())->method('issue')->willReturnCallback(function (ConversionRef $ref) {
+			$this->assertSame(77, $ref->conversionId);
+			$this->assertSame('alice', $ref->beneficiaryUserId);
+
+			return new RewardResult(RewardOutcome::ISSUED);
+		});
+
+		$this->service->onInvitationHandedOff($this->invitation());
+	}
+
+	public function testRepeatingTheHandoffProcessingMakesNoSecondConversionOrReward(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$existing = $this->pending();
+		$existing->setConversionKey(ReferralConversionKey::forHandoff(3));
+		$existing->setStatusEnum(ConversionStatus::QUALIFIED);
+		$this->conversions->method('findByKey')->with(ReferralConversionKey::forHandoff(3))->willReturn($existing);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onInvitationHandedOff($this->invitation());
+		$this->service->onInvitationHandedOff($this->invitation());
+	}
+
+	/**
+	 * @dataProvider handoffNotApplicable
+	 */
+	public function testAHandoffDoesNothingWhenTheCampaignDoesNotUseIt(string $action, CampaignStatus $status): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign($status));
+		$this->lockHeld($action);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onInvitationHandedOff($this->invitation());
+	}
+
+	public static function handoffNotApplicable(): array {
+		return [
+			'another action' => ['FIRST_SIGNATURE', CampaignStatus::ACTIVE],
+			'click action' => ['LINK_CLICKED', CampaignStatus::ACTIVE],
+			'retired campaign' => ['INVITATION_SENT', CampaignStatus::RETIRED],
+			'draft campaign' => ['INVITATION_SENT', CampaignStatus::DRAFT],
+		];
+	}
+
+	public function testTheHandoffCapPerInvitationStillApplies(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT', 1);
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(1);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onInvitationHandedOff($this->invitation());
+	}
+
+	public function testAHandoffProblemNeverBreaksTheCaller(): void {
+		$this->campaigns->method('findById')->willThrowException(new \RuntimeException('db'));
+		$this->logger->expects($this->once())->method('error');
+
+		$this->service->onInvitationHandedOff($this->invitation());
+	}
+
+	/**
+	 * @dataProvider inactiveStatuses
+	 */
+	public function testAnInactiveInvitationNeverQualifies(InvitationStatus $status): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$invitation = $this->invitation();
+		$invitation->setStatusEnum($status);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onInvitationHandedOff($invitation);
+	}
+
+	public static function inactiveStatuses(): array {
+		return ['revoked' => [InvitationStatus::REVOKED], 'expired' => [InvitationStatus::EXPIRED]];
+	}
+
+	public function testTheDailyRewardableLimitRefusesTheConversionAndTheRewardAndGivesBackTheTransaction(): void {
+		$this->rewardableSlotFree = false;
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(0);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+		$this->db->expects($this->once())->method('beginTransaction');
+		$this->db->expects($this->once())->method('rollBack');
+		$this->db->expects($this->never())->method('commit');
+
+		$this->service->onInvitationHandedOff($this->invitation());
+	}
+
+	public function testTheRewardableSlotIsTakenForTheDayOfTheHandoffNotTheDayOfProcessing(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(0);
+		$this->conversions->method('insert')->willReturnArgument(0);
+		$this->rewards->method('issue')->willReturn(new RewardResult(RewardOutcome::ISSUED));
+		$invitation = $this->invitation();
+		$handedOff = new \DateTime('2026-12-01 23:59:00', new \DateTimeZone('UTC'));
+		$invitation->setMailHandoffAt($handedOff);
+		$usage = $this->createMock(ReferralUsageService::class);
+		$usage->expects($this->once())->method('prepareRewardable')->with('alice', $this->callback(fn (\DateTimeInterface $at) => $at->format('c') === $handedOff->format('c')))->willReturn('2026-12-01');
+		$usage->expects($this->once())->method('tryReserveRewardable')->with('alice', '2026-12-01')->willReturn(true);
+		$service = new ReferralQualificationService($this->campaigns, $this->configs, $this->invitations, $this->interactions, $this->conversions, $this->attribution, $this->rewards, $this->db, $this->logger, $usage);
+
+		$service->onInvitationHandedOff($invitation);
+	}
+
+	public function testAnAlreadyProcessedHandoffTouchesNoCounter(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->conversions->method('findByKey')->willReturn($this->pending());
+		$usage = $this->createMock(ReferralUsageService::class);
+		$usage->expects($this->never())->method('prepareRewardable');
+		$usage->expects($this->never())->method('tryReserveRewardable');
+		$service = new ReferralQualificationService($this->campaigns, $this->configs, $this->invitations, $this->interactions, $this->conversions, $this->attribution, $this->rewards, $this->db, $this->logger, $usage);
+
+		$service->onInvitationHandedOff($this->invitation());
+	}
+
+	public function testClickConversionsAreNotSubjectToTheRewardableLimit(): void {
+		$this->rewardableSlotFree = false;
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('LINK_CLICKED', 2);
+		$this->conversions->method('findByKey')->willReturn(null);
+		$this->conversions->method('countQualifiedByInvitation')->willReturn(0);
+		$this->conversions->expects($this->once())->method('insert')->willReturnArgument(0);
+		$this->rewards->method('issue')->willReturn(new RewardResult(RewardOutcome::ISSUED));
+
+		$this->service->onLinkConfirmed($this->interaction());
 	}
 }

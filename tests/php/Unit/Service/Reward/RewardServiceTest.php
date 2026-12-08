@@ -22,6 +22,8 @@ use OCA\Libresign\Tests\Unit\Service\Campaign\CampaignFixtures;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
+use OCA\Libresign\Service\Referral\Policy\ReferralPolicy;
+use OCA\Libresign\Service\Referral\Policy\ReferralPolicyService;
 use Psr\Log\LoggerInterface;
 
 final class RewardServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
@@ -32,6 +34,8 @@ final class RewardServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 	private EntitlementService&MockObject $entitlements;
 	private IUserManager&MockObject $users;
 	private IDBConnection&MockObject $db;
+	private ReferralPolicyService&MockObject $policy;
+	private ?ReferralPolicy $globalPolicy = null;
 	private RewardService $service;
 
 	public function setUp(): void {
@@ -41,12 +45,15 @@ final class RewardServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->entitlements = $this->createMock(EntitlementService::class);
 		$this->users = $this->createMock(IUserManager::class);
 		$this->db = $this->createMock(IDBConnection::class);
+		$this->policy = $this->createMock(ReferralPolicyService::class);
+		$this->policy->method('get')->willReturnCallback(fn () => $this->globalPolicy ?? new ReferralPolicy());
 		$this->service = new RewardService(
 			$this->rewards,
 			$this->configs,
 			$this->entitlements,
 			$this->users,
 			$this->db,
+			$this->policy,
 			$this->createMock(LoggerInterface::class),
 		);
 		$this->users->method('userExists')->willReturn(true);
@@ -202,7 +209,7 @@ final class RewardServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 	public function testAMissingBeneficiaryIsRecordedButNeverIssuedOrRetried(): void {
 		$users = $this->createMock(IUserManager::class);
 		$users->method('userExists')->with('inviter')->willReturn(false);
-		$service = new RewardService($this->rewards, $this->configs, $this->entitlements, $users, $this->db, $this->createMock(LoggerInterface::class));
+		$service = new RewardService($this->rewards, $this->configs, $this->entitlements, $users, $this->db, $this->policy, $this->createMock(LoggerInterface::class));
 		$this->rewards->method('findByConversionAndBeneficiary')->willReturn(null);
 		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
 		$this->rewards->expects($this->once())->method('insert')->willReturnCallback(function (CampaignReward $reward) {
@@ -228,5 +235,109 @@ final class RewardServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		foreach ($constructor->getParameters() as $parameter) {
 			$this->assertNotSame(PaymentMapper::class, (string)$parameter->getType(), 'a reward is not a payment');
 		}
+	}
+
+	public function testTheGlobalCampaignRewardBudgetStopsRewardsWhenTheCampaignHasNoCapOfItsOwn(): void {
+		$this->globalPolicy = new ReferralPolicy(campaignRewardBudget: 3);
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn(null);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig());
+		$this->rewards->method('countAgainstCap')->willReturn(3);
+		$this->rewards->expects($this->never())->method('insert');
+		$this->entitlements->expects($this->never())->method('createPromotional');
+
+		$this->assertSame(RewardOutcome::CAP_REACHED, $this->service->issue($this->ref())->outcome);
+	}
+
+	public function testTheGlobalBudgetStillAdmitsTheLastReward(): void {
+		$this->globalPolicy = new ReferralPolicy(campaignRewardBudget: 3);
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn(null);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig());
+		$this->rewards->method('countAgainstCap')->willReturn(2);
+		$this->rewards->method('insert')->willReturnArgument(0);
+		$this->rewards->method('update')->willReturnArgument(0);
+		$this->entitlements->method('createPromotional')->willReturn($this->entitlement());
+
+		$this->assertSame(RewardOutcome::ISSUED, $this->service->issue($this->ref())->outcome);
+	}
+
+	public function testACampaignsOwnCapOverridesTheGlobalBudget(): void {
+		$this->globalPolicy = new ReferralPolicy(campaignRewardBudget: 3);
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn(null);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig(maxPerCampaign: 10));
+		$this->rewards->method('countAgainstCap')->willReturn(5);
+		$this->rewards->method('insert')->willReturnArgument(0);
+		$this->rewards->method('update')->willReturnArgument(0);
+		$this->entitlements->method('createPromotional')->willReturn($this->entitlement());
+
+		$this->assertSame(RewardOutcome::ISSUED, $this->service->issue($this->ref())->outcome);
+	}
+
+	public function testAZeroGlobalBudgetIssuesNothing(): void {
+		$this->globalPolicy = new ReferralPolicy(campaignRewardBudget: 0);
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn(null);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig());
+		$this->rewards->method('countAgainstCap')->willReturn(0);
+		$this->entitlements->expects($this->never())->method('createPromotional');
+
+		$this->assertSame(RewardOutcome::CAP_REACHED, $this->service->issue($this->ref())->outcome);
+	}
+
+	public function testNoBudgetAndNoCapMeansNoLimit(): void {
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn(null);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig());
+		$this->rewards->expects($this->never())->method('countAgainstCap');
+		$this->rewards->method('insert')->willReturnArgument(0);
+		$this->rewards->method('update')->willReturnArgument(0);
+		$this->entitlements->method('createPromotional')->willReturn($this->entitlement());
+
+		$this->assertSame(RewardOutcome::ISSUED, $this->service->issue($this->ref())->outcome);
+	}
+
+	public function testAnOwedRewardIsNotIssuedOnceTheCampaignCapIsAlreadyFilledByIssuedRewards(): void {
+		// The failure row was written after another conversion took the last slot.
+		$failed = $this->reward(RewardStatus::FAILED, 'RuntimeException: ledger down');
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn($failed);
+		$this->rewards->method('findByIdForUpdate')->willReturn($failed);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig(maxPerCampaign: 10));
+		$this->rewards->method('countIssued')->with(5)->willReturn(10);
+		$this->entitlements->expects($this->never())->method('createPromotional');
+
+		$this->assertSame(RewardOutcome::CAP_REACHED, $this->service->retry($failed)->outcome);
+	}
+
+	public function testAnOwedRewardIsIssuedWhileIssuedRewardsAreUnderTheCap(): void {
+		$failed = $this->reward(RewardStatus::FAILED, 'RuntimeException: ledger down');
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn($failed);
+		$this->rewards->method('findByIdForUpdate')->willReturn($failed);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig(maxPerCampaign: 10));
+		$this->rewards->method('countIssued')->willReturn(9);
+		$this->rewards->method('update')->willReturnArgument(0);
+		$this->entitlements->method('createPromotional')->willReturn($this->entitlement());
+
+		$this->assertSame(RewardOutcome::ISSUED, $this->service->retry($failed)->outcome);
+	}
+
+	public function testAnOwedRewardRespectsTheGlobalBudgetWhenTheCampaignHasNoCap(): void {
+		$this->globalPolicy = new ReferralPolicy(campaignRewardBudget: 3);
+		$failed = $this->reward(RewardStatus::FAILED, 'RuntimeException: ledger down');
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn($failed);
+		$this->rewards->method('findByIdForUpdate')->willReturn($failed);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig());
+		$this->rewards->method('countIssued')->willReturn(3);
+		$this->entitlements->expects($this->never())->method('createPromotional');
+
+		$this->assertSame(RewardOutcome::CAP_REACHED, $this->service->retry($failed)->outcome);
+	}
+
+	public function testAnOwedRewardWithNoCapAndNoBudgetIsNeverCounted(): void {
+		$failed = $this->reward(RewardStatus::FAILED, 'RuntimeException: ledger down');
+		$this->rewards->method('findByConversionAndBeneficiary')->willReturn($failed);
+		$this->rewards->method('findByIdForUpdate')->willReturn($failed);
+		$this->configs->method('findByCampaignIdForUpdate')->willReturn($this->referralConfig());
+		$this->rewards->expects($this->never())->method('countIssued');
+		$this->rewards->method('update')->willReturnArgument(0);
+		$this->entitlements->method('createPromotional')->willReturn($this->entitlement());
+
+		$this->assertSame(RewardOutcome::ISSUED, $this->service->retry($failed)->outcome);
 	}
 }

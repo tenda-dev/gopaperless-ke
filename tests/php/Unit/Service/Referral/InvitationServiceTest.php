@@ -175,4 +175,72 @@ final class InvitationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->assertCount(1, $available);
 		$this->assertSame(5, $available[0]['campaign']->getId());
 	}
+	public function testMerchandisingCampaignsAreNeverOfferedAsReferralProgrammes(): void {
+		$referral = $this->campaign(CampaignStatus::ACTIVE, 5);
+		$referral->setCode('INVITE_USER_CAMPAIGN');
+		$featured = $this->campaign(CampaignStatus::ACTIVE, 6);
+		$featured->setCode('FEATURED_OFFERS_CAMPAIGN');
+		$this->campaigns->method('listByStatus')->willReturn([$featured, $referral]);
+		// Even a configuration that somehow exists for the merchandising campaign is ignored.
+		$this->configs->method('findByCampaignId')->willReturnCallback(fn (int $id) => $this->referralConfig('FIRST_SIGNATURE', null, null, $id));
+
+		$available = $this->service->availableCampaigns();
+
+		$this->assertSame([5], array_map(static fn (array $row) => $row['campaign']->getId(), $available));
+	}
+
+	public function testReferralAndCustomCampaignsWithAProgrammeStayDiscoverable(): void {
+		$referral = $this->campaign(CampaignStatus::ACTIVE, 5);
+		$referral->setCode('INVITE_USER_CAMPAIGN');
+		$custom = $this->campaign(CampaignStatus::ACTIVE, 6);
+		$custom->setCode('LAUNCH');
+		$customWithout = $this->campaign(CampaignStatus::ACTIVE, 7);
+		$customWithout->setCode('PLAIN');
+		$this->campaigns->method('listByStatus')->willReturn([$referral, $custom, $customWithout]);
+		$this->configs->method('findByCampaignId')->willReturnCallback(fn (int $id) => $id === 7 ? null : $this->referralConfig('FIRST_SIGNATURE', null, null, $id));
+
+		$available = $this->service->availableCampaigns();
+
+		$this->assertSame([5, 6], array_map(static fn (array $row) => $row['campaign']->getId(), $available));
+	}
+
+	public function testAnInactiveReferralCampaignIsNotDiscoverable(): void {
+		$expired = $this->campaign(CampaignStatus::ACTIVE, 5);
+		$expired->setCode('INVITE_USER_CAMPAIGN');
+		$expired->setEndsAt(new \DateTime('2020-01-01'));
+		$this->campaigns->method('listByStatus')->willReturn([$expired]);
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+
+		$this->assertSame([], $this->service->availableCampaigns());
+	}
+
+	public function testCreatingAnInvitationNeverRecordsAHandoffOrTouchesRewards(): void {
+		$this->campaigns->method('findByUuid')->willReturn($this->campaign());
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$this->invitations->expects($this->never())->method('recordMailHandoff');
+		$stored = null;
+		$this->invitations->method('insert')->willReturnCallback(function (ReferralInvitation $invitation) use (&$stored) {
+			$stored = $invitation;
+
+			return $invitation;
+		});
+		$this->links->method('build')->willReturn('https://example.test/p/ref/x');
+
+		$this->service->create('uuid', 'alice');
+
+		$this->assertNull($stored?->getMailHandoffAt());
+	}
+
+	public function testInvitationServiceHasNoRoomToCreateConversionsOrRewards(): void {
+		$dependencies = array_map(
+			static fn (\ReflectionParameter $parameter) => (string)$parameter->getType(),
+			(new \ReflectionClass(InvitationService::class))->getConstructor()->getParameters(),
+		);
+		foreach ($dependencies as $type) {
+			$this->assertStringNotContainsString('Reward', $type);
+			$this->assertStringNotContainsString('Conversion', $type);
+			$this->assertStringNotContainsString('Qualification', $type);
+			$this->assertStringNotContainsString('Mailer', $type);
+		}
+	}
 }

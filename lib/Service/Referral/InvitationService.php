@@ -14,6 +14,7 @@ use OCA\Libresign\Db\CampaignReferralConfig;
 use OCA\Libresign\Db\CampaignReferralConfigMapper;
 use OCA\Libresign\Db\ReferralInvitation;
 use OCA\Libresign\Db\ReferralInvitationMapper;
+use OCA\Libresign\Enum\Campaign\CampaignPurpose;
 use OCA\Libresign\Enum\Campaign\CampaignStatus;
 use OCA\Libresign\Enum\Referral\InvitationStatus;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
@@ -42,6 +43,10 @@ class InvitationService {
 		$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
 		$available = [];
 		foreach ($this->campaignMapper->listByStatus(CampaignStatus::ACTIVE) as $campaign) {
+			// A merchandising campaign has no referral programme and is never offered as one.
+			if ($campaign->getPurpose() === CampaignPurpose::MERCHANDISING) {
+				continue;
+			}
 			$config = $this->configMapper->findByCampaignId($campaign->getId());
 			if ($config !== null && $campaign->acceptsActivityAt($now)) {
 				$available[] = ['campaign' => $campaign, 'config' => $config];

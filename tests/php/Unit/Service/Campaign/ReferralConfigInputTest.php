@@ -103,4 +103,16 @@ final class ReferralConfigInputTest extends \OCA\Libresign\Tests\Unit\TestCase {
 	public static function invalidNumbers(): array {
 		return ['zero uses' => [0, null, null], 'negative uses' => [-1, null, null], 'zero cap' => [3, 0, null], 'negative cap' => [3, null, -5]];
 	}
+	public function testAnInvitationSentCampaignCannotBeConfiguredWhileNoSenderExists(): void {
+		$this->expectException(InvalidCampaignException::class);
+		$this->expectExceptionMessage('not available yet');
+		$this->input('INVITATION_SENT')->validate();
+	}
+
+	public function testTheUnobservedActionsAreExactlyTheOnesWithoutAnEmitter(): void {
+		$this->assertEqualsCanonicalizing(
+			['FIRST_PAID_PURCHASE', 'INVITATION_SENT'],
+			array_map(static fn ($action) => $action->value, ReferralConfigInput::UNOBSERVED_ACTIONS),
+		);
+	}
 }

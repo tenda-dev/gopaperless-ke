@@ -18,4 +18,6 @@ enum ReferralTrigger: string {
 	case FIRST_LOGIN = 'first_login';
 	case DOCUMENT_SIGNED = 'document_signed';
 	case PAYMENT_COMPLETED = 'payment_completed';
+	/** The mail transport accepted an invitation message. Nothing emits this yet. */
+	case INVITATION_HANDED_OFF = 'invitation_handed_off';
 }

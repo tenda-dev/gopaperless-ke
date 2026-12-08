@@ -116,6 +116,9 @@ class Application extends App implements IBootstrap {
 		$context->registerMiddleWare(\OCA\Libresign\Middleware\SecurySignMiddleware::class);
 		$context->registerCapability(Capabilities::class);
 
+		// The one production implementation of the referral invitation mailer.
+		$context->registerServiceAlias(\OCA\Libresign\Service\Referral\Mail\InvitationMailer::class, \OCA\Libresign\Service\Referral\Mail\NextcloudInvitationMailer::class);
+
 		$context->registerNotifierService(Notifier::class);
 
 		$context->registerSearchProvider(FileSearchProvider::class);

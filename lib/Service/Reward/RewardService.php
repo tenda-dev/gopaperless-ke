@@ -15,6 +15,7 @@ use OCA\Libresign\Enum\Referral\ReferralBeneficiary;
 use OCA\Libresign\Enum\Reward\RewardOutcome;
 use OCA\Libresign\Enum\Reward\RewardStatus;
 use OCA\Libresign\Service\Entitlement\EntitlementService;
+use OCA\Libresign\Service\Referral\Policy\ReferralPolicyService;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use OCP\IUserManager;
@@ -42,6 +43,7 @@ class RewardService {
 		private EntitlementService $entitlementService,
 		private IUserManager $userManager,
 		private IDBConnection $db,
+		private ReferralPolicyService $policy,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -100,8 +102,20 @@ class RewardService {
 					return new RewardResult(RewardOutcome::ALREADY_ISSUED, $reward);
 				}
 				$reward = $this->rewardMapper->findByIdForUpdate($reward->getId()) ?? $reward;
+				// A failed attempt writes its owed row after releasing the lock, so
+				// another conversion may have taken the last slot in between. The
+				// owed row is therefore re-checked against what was actually issued.
+				$cap = $config->getMaxRewardsPerCampaign() ?? $this->policy->get()->campaignRewardBudget;
+				if ($cap !== null && $this->rewardMapper->countIssued($ref->campaignId) >= $cap) {
+					$this->db->commit();
+
+					return new RewardResult(RewardOutcome::CAP_REACHED);
+				}
 			} else {
-				$cap = $config->getMaxRewardsPerCampaign();
+				// The Campaign's own cap wins; with none, the global Campaign
+				// reward budget applies (unset = unlimited). The unit is a
+				// reward, the same unit the Campaign cap counts.
+				$cap = $config->getMaxRewardsPerCampaign() ?? $this->policy->get()->campaignRewardBudget;
 				if ($cap !== null && $this->rewardMapper->countAgainstCap($ref->campaignId) >= $cap) {
 					$this->db->commit();
 

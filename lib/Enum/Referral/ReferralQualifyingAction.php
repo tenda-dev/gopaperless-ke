@@ -18,4 +18,6 @@ enum ReferralQualifyingAction: string {
 	case FIRST_LOGIN = 'FIRST_LOGIN';
 	case FIRST_SIGNATURE = 'FIRST_SIGNATURE';
 	case FIRST_PAID_PURCHASE = 'FIRST_PAID_PURCHASE';
+	/** Inviter-side: the invitation email was handed to the mail transport. */
+	case INVITATION_SENT = 'INVITATION_SENT';
 }

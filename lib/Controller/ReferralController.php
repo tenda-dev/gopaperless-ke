@@ -12,8 +12,11 @@ use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Db\ReferralInvitation;
 use OCA\Libresign\Exception\Campaign\CampaignNotFoundException;
 use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
+use OCA\Libresign\Exception\Campaign\InvitationSendFailedException;
+use OCA\Libresign\Exception\Campaign\ReferralLimitExceededException;
 use OCA\Libresign\Exception\LibresignException;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;
+use OCA\Libresign\Service\Referral\InvitationEmailService;
 use OCA\Libresign\Service\Referral\InvitationService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -36,6 +39,7 @@ class ReferralController extends AEnvironmentAwareController {
 		private IUserSession $userSession,
 		private CampaignAccessService $access,
 		private InvitationService $invitations,
+		private InvitationEmailService $emails,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -65,15 +69,55 @@ class ReferralController extends AEnvironmentAwareController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: 10, period: 60)]
 	#[ApiRoute(verb: 'POST', url: '/api/{apiVersion}/referral/invitations', requirements: ['apiVersion' => '(v1)'])]
-	public function create(string $campaignUuid): DataResponse {
-		return $this->guard(function () use ($campaignUuid): DataResponse {
-			$created = $this->invitations->create($campaignUuid, $this->userId());
+	public function create(string $campaignUuid, ?string $recipientEmail = null, ?string $recipientName = null): DataResponse {
+		return $this->guard(function () use ($campaignUuid, $recipientEmail, $recipientName): DataResponse {
+			$recipientEmail = $recipientEmail === null ? '' : trim($recipientEmail);
+			if ($recipientEmail === '') {
+				$created = $this->invitations->create($campaignUuid, $this->userId());
+
+				return new DataResponse([
+					'success' => true,
+					'invitation' => $this->serialize($created->invitation),
+					// Shown once; the raw token is not stored and cannot be fetched again.
+					'link' => $created->link,
+				]);
+			}
+
+			try {
+				$sent = $this->emails->createAndSend($campaignUuid, $this->userId(), $recipientEmail, trim((string)$recipientName));
+			} catch (\InvalidArgumentException) {
+				return new DataResponse(['success' => false, 'code' => 'INVALID_RECIPIENT', 'error' => 'Enter a valid email address.'], Http::STATUS_BAD_REQUEST);
+			} catch (ReferralLimitExceededException $e) {
+				// Nothing was created.
+				return new DataResponse(['success' => false, 'code' => $e->limit, 'error' => 'You have reached the daily invitation limit. Try again tomorrow.'], Http::STATUS_TOO_MANY_REQUESTS);
+			} catch (InvitationSendFailedException $e) {
+				if ($e->getPrevious() instanceof ReferralLimitExceededException) {
+					// The invitation exists but no email was sent; its link can still be shared.
+					return new DataResponse([
+						'success' => false,
+						'code' => $e->getPrevious()->limit,
+						'error' => 'You have reached the daily email limit. Try again tomorrow.',
+						'invitation' => $this->serialize($e->created->invitation),
+						'link' => $e->created->link,
+					], Http::STATUS_TOO_MANY_REQUESTS);
+				}
+				$this->logger->error('Invitation email was not handed off', ['exception' => $e->getPrevious() ?? $e]);
+
+				// The invitation exists, so the inviter can still share its link; nothing was recorded as sent.
+				return new DataResponse([
+					'success' => false,
+					'code' => 'SEND_FAILED',
+					'error' => 'The invitation was created but the email could not be sent.',
+					'invitation' => $this->serialize($e->created->invitation),
+					'link' => $e->created->link,
+				], Http::STATUS_BAD_GATEWAY);
+			}
 
 			return new DataResponse([
 				'success' => true,
-				'invitation' => $this->serialize($created->invitation),
-				// Shown once; the raw token is not stored and cannot be fetched again.
-				'link' => $created->link,
+				'invitation' => $this->serialize($sent->created->invitation),
+				'link' => $sent->created->link,
+				'emailHandedOff' => true,
 			]);
 		});
 	}
