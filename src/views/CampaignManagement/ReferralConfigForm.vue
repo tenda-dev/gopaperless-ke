@@ -8,7 +8,7 @@
 			{{ t('libresign', 'The referral programme is locked once the campaign is active, so participants are not surprised mid-campaign.') }}
 		</GpAlert>
 
-		<GpFormRow :label="t('libresign', 'Qualifying action')" for-id="rc-action" :hint="t('libresign', 'What an invited person does for the inviter to be rewarded.')">
+		<GpFormRow :label="t('libresign', 'Qualifying action')" for-id="rc-action" :hint="actionHint">
 			<GpSelect id="rc-action" v-model="draft.qualifyingAction" :options="actionOptions" :disabled="readOnly" />
 		</GpFormRow>
 		<GpFormRow :label="t('libresign', 'Reward product')" for-id="rc-product">
@@ -24,7 +24,7 @@
 				<GpInput id="rc-ttl" v-model="draft.tokenTtlDays" type="number" :invalid="invalid" :described-by="describedBy" :disabled="readOnly" />
 			</template>
 		</GpFormRow>
-		<GpFormRow :label="t('libresign', 'Attribution window (days)')" for-id="rc-window" :hint="t('libresign', 'How long after opening the link the invited person can still qualify.')" :error="errors.attributionDays">
+		<GpFormRow v-if="usesAttributionWindow(draft.qualifyingAction)" :label="t('libresign', 'Attribution window (days)')" for-id="rc-window" :hint="t('libresign', 'How long after opening the link the invited person can still qualify.')" :error="errors.attributionDays">
 			<template #default="{ describedBy, invalid }">
 				<GpInput id="rc-window" v-model="draft.attributionDays" type="number" :invalid="invalid" :described-by="describedBy" :disabled="readOnly" />
 			</template>
@@ -63,7 +63,7 @@ import GpSelect from '@/components/ui/GpSelect.vue'
 import GpUnsavedBar from '@/components/ui/GpUnsavedBar.vue'
 import type { ReferralConfigDto, ReferralConfigInput } from '@/store/campaignAdmin'
 
-import { describeConfigChanges, draftFromConfig, toConfigInput, validateConfig, type ConfigDraft } from './campaignTerms'
+import { describeConfigChanges, draftFromConfig, toConfigInput, usesAttributionWindow, validateConfig, type ConfigDraft } from './campaignTerms'
 
 const props = defineProps<{
 	config: ReferralConfigDto | null
@@ -76,11 +76,15 @@ const emit = defineEmits<{
 }>()
 
 const actionOptions = [
+	{ value: 'INVITATION_SENT', label: t('libresign', 'Invitation email is sent (inviter’s own action)') },
 	{ value: 'LINK_CLICKED', label: t('libresign', 'Opens the link (needs both limits)') },
 	{ value: 'REGISTRATION_COMPLETED', label: t('libresign', 'Creates an account') },
 	{ value: 'FIRST_LOGIN', label: t('libresign', 'Signs in for the first time') },
 	{ value: 'FIRST_SIGNATURE', label: t('libresign', 'Signs a document') },
 ]
+const actionHint = computed(() => draft.qualifyingAction === 'INVITATION_SENT'
+	? t('libresign', 'The inviter is rewarded when the invitation email is accepted by the mail server. Nothing the invited person does is needed.')
+	: t('libresign', 'What an invited person does for the inviter to be rewarded.'))
 const productOptions = [
 	{ value: 'SIGN_DOCUMENT', label: t('libresign', 'Document signing') },
 	{ value: 'CERTIFICATE_ACCESS', label: t('libresign', 'Certificate access') },

@@ -17,9 +17,10 @@ use OCA\Libresign\Service\Referral\QualificationContext;
  * inviter-side event: it has no invited account and no interaction, so it
  * qualifies on the trigger alone.
  *
- * Deliberately NOT registered in ReferralQualificationService's built-in set.
- * It stays inert until the real sender (a later checkpoint) wires the event, the
- * hand-off conversion and the reward in a single step.
+ * Registered in ReferralQualificationService's built-in set. It only ever sees
+ * the INVITATION_HANDED_OFF trigger, which InvitationEmailService and
+ * ReferralHandoffRecoveryService raise after the mail transport accepted the
+ * message.
  */
 class HandoffEvaluator implements QualifyingActionEvaluator {
 	#[\Override]

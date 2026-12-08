@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { describeConfigChanges, draftFromConfig, emptyConfigDraft, toConfigInput, validateConfig } from '../../views/CampaignManagement/campaignTerms'
+import { ACTION_VALUES, describeConfigChanges, draftFromConfig, emptyConfigDraft, toConfigInput, validateConfig } from '../../views/CampaignManagement/campaignTerms'
 
 describe('campaignTerms', () => {
 	it('converts stored seconds to days and back without drift', () => {
@@ -24,6 +24,18 @@ describe('campaignTerms', () => {
 		const errors = validateConfig({ ...emptyConfigDraft(), qualifyingAction: 'LINK_CLICKED' })
 		expect(Object.keys(errors).sort()).toEqual(['maxPerCampaign', 'maxPerInvitation'])
 		expect(validateConfig({ ...emptyConfigDraft(), qualifyingAction: 'LINK_CLICKED', maxPerInvitation: 2, maxPerCampaign: 50 })).toEqual({})
+	})
+
+	it('does not validate or require the attribution window for an inviter-side action', () => {
+		const draft = { ...emptyConfigDraft(), qualifyingAction: 'INVITATION_SENT', attributionDays: null }
+		expect(validateConfig(draft)).toEqual({})
+		expect(toConfigInput(draft).attributionWindow).toBe(30 * 86400)
+		expect(validateConfig({ ...draft, qualifyingAction: 'FIRST_SIGNATURE' })).toHaveProperty('attributionDays')
+	})
+
+	it('exposes the hand-off action and not the unsupported purchase action', () => {
+		expect(ACTION_VALUES).toContain('INVITATION_SENT')
+		expect(ACTION_VALUES).not.toContain('FIRST_PAID_PURCHASE')
 	})
 
 	it.each([

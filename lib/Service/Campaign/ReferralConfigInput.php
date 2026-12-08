@@ -23,16 +23,14 @@ final class ReferralConfigInput {
 	/**
 	 * Actions whose triggering event is not observed yet, so a Campaign using
 	 * one could be activated and never reward anyone. Rejected until the event
-	 * is wired in. INVITATION_SENT is wired (InvitationEmailService emits the
-	 * hand-off) but stays here as the single activation switch: it is removed
-	 * once the send has been verified against a real mail transport and the
-	 * abuse limits for rewarding a send are approved. Until then no Campaign can
-	 * be configured to reward it, so the email still sends and records its
-	 * hand-off but never creates a conversion or reward.
+	 * is wired in.
+	 *
+	 * INVITATION_SENT is not listed: InvitationEmailService emits its event.
+	 * It is inviter-side, so it needs no invited account and the attribution
+	 * window plays no part in it.
 	 */
 	public const UNOBSERVED_ACTIONS = [
 		ReferralQualifyingAction::FIRST_PAID_PURCHASE,
-		ReferralQualifyingAction::INVITATION_SENT,
 	];
 
 	public const MIN_WINDOW_SECONDS = 86400;

@@ -10,6 +10,7 @@ namespace OCA\Libresign\Listener\Referral;
 
 use OCA\Libresign\Enum\Referral\ReferralTrigger;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;
+use OCA\Libresign\Service\Referral\ReferralAccountAttributionService;
 use OCA\Libresign\Service\Referral\ReferralAttributionService;
 use OCA\Libresign\Service\Referral\ReferralQualificationService;
 use OCP\EventDispatcher\Event;
@@ -34,6 +35,7 @@ class ReferralAccountListener implements IEventListener {
 		private IRequest $request,
 		private CampaignAccessService $access,
 		private ReferralQualificationService $qualification,
+		private ReferralAccountAttributionService $accountAttribution,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -53,13 +55,20 @@ class ReferralAccountListener implements IEventListener {
 			if (!$this->access->isEnabled()) {
 				return;
 			}
-			$this->qualification->onAccountEvent(
-				$trigger,
-				$event->getUser()->getUID(),
-				$this->request->getCookie(ReferralAttributionService::COOKIE_NAME),
-			);
+			$cookie = $this->request->getCookie(ReferralAttributionService::COOKIE_NAME);
+			$this->qualification->onAccountEvent($trigger, $event->getUser()->getUID(), $cookie);
 		} catch (\Throwable $e) {
 			$this->logger->error('[ReferralAccountListener] referral attribution failed', ['exception' => $e]);
+		}
+
+		// Separate on purpose: an invitation-sent attribution failure must not
+		// stop the reward-conversion path above, nor the other way round.
+		try {
+			if ($this->access->isEnabled()) {
+				$this->accountAttribution->attribute($event->getUser(), $this->request->getCookie(ReferralAttributionService::COOKIE_NAME));
+			}
+		} catch (\Throwable $e) {
+			$this->logger->error('[ReferralAccountListener] invitation attribution failed', ['exception' => $e]);
 		}
 	}
 }

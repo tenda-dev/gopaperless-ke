@@ -17,6 +17,13 @@ use OCP\DB\Types;
  * (gopaperless_referral_invitations). Only the SHA-256 digest of the token is
  * stored, so reading the database cannot reconstruct a working link.
  *
+ * An emailed invitation also carries `recipientEmail` (normalized; unique per
+ * Campaign, so one recipient has one invitation whoever invites them),
+ * `tokenCiphertext` (the raw token encrypted with ICrypto, only so the same
+ * link can be sent again; the hash stays authoritative) and
+ * `mailSendClaimedAt` (the send lease/cooldown claim, see the mapper). A
+ * link-only invitation leaves all three NULL.
+ *
  * `tokenExpiresAt` is fixed from the Campaign configuration when the
  * invitation is created. It decides only whether the link can start new
  * interactions; an interaction already established is governed by its own
@@ -40,6 +47,15 @@ use OCP\DB\Types;
  * @method void setMailHandoffAt(\DateTime|string|null $mailHandoffAt)
  * @method ?\DateTime getMailHandoffAt()
  *
+ * @method void setRecipientEmail(?string $recipientEmail)
+ * @method ?string getRecipientEmail()
+ *
+ * @method void setMailSendClaimedAt(\DateTime|string|null $mailSendClaimedAt)
+ * @method ?\DateTime getMailSendClaimedAt()
+ *
+ * @method void setTokenCiphertext(?string $tokenCiphertext)
+ * @method ?string getTokenCiphertext()
+ *
  * @method void setCreatedAt(\DateTime|string $createdAt)
  * @method \DateTime getCreatedAt()
  */
@@ -50,6 +66,9 @@ class ReferralInvitation extends Entity {
 	protected ?\DateTime $tokenExpiresAt = null;
 	protected string $status = InvitationStatus::ACTIVE->value;
 	protected ?\DateTime $mailHandoffAt = null;
+	protected ?string $recipientEmail = null;
+	protected ?\DateTime $mailSendClaimedAt = null;
+	protected ?string $tokenCiphertext = null;
 	protected ?\DateTime $createdAt = null;
 
 	public function __construct() {
@@ -59,6 +78,9 @@ class ReferralInvitation extends Entity {
 		$this->addType('tokenExpiresAt', Types::DATETIME);
 		$this->addType('status', Types::STRING);
 		$this->addType('mailHandoffAt', Types::DATETIME);
+		$this->addType('recipientEmail', Types::STRING);
+		$this->addType('mailSendClaimedAt', Types::DATETIME);
+		$this->addType('tokenCiphertext', Types::STRING);
 		$this->addType('createdAt', Types::DATETIME);
 
 		$this->setStatus(InvitationStatus::ACTIVE->value);

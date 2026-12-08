@@ -10,7 +10,10 @@ namespace OCA\Libresign\Tests\Unit\Controller;
 
 use OCA\Libresign\Controller\ReferralController;
 use OCA\Libresign\Db\ReferralInvitation;
+use OCA\Libresign\Exception\Campaign\InvitationRenewalRequiredException;
+use OCA\Libresign\Exception\Campaign\InvitationSendBusyException;
 use OCA\Libresign\Exception\Campaign\InvitationSendFailedException;
+use OCA\Libresign\Exception\Campaign\RecipientUnavailableException;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\Referral\CreatedInvitation;
 use OCA\Libresign\Service\Referral\InvitationEmailService;
@@ -109,5 +112,87 @@ final class ReferralControllerInvitationEmailTest extends \OCA\Libresign\Tests\U
 		$this->assertArrayNotHasKey('emailHandedOff', $response->getData());
 		$this->assertSame('https://example.test/p/ref/RAW', $response->getData()['link']);
 		$this->assertStringNotContainsString('rejected', (string)$response->getData()['error'], 'no transport detail leaks to the client');
+	}
+
+	public function testAResendIsReportedAsOneAndStaysASuccess(): void {
+		$this->emails->method('createAndSend')->willReturn(new InvitationSendResult($this->created(), false, true));
+
+		$data = $this->controller->create('uuid', 'bob@example.test')->getData();
+
+		$this->assertTrue($data['success']);
+		$this->assertTrue($data['resent']);
+		$this->assertFalse($data['renewed']);
+		$this->assertTrue($data['emailHandedOff']);
+	}
+
+	public function testAFirstSendIsNotReportedAsAResend(): void {
+		$this->emails->method('createAndSend')->willReturn(new InvitationSendResult($this->created(), true, false));
+
+		$this->assertFalse($this->controller->create('uuid', 'bob@example.test')->getData()['resent']);
+	}
+
+	public function testARegisteredAddressAndAnotherInvitersInvitationGetTheIdenticalResponse(): void {
+		$this->emails->method('createAndSend')->willThrowException(new RecipientUnavailableException());
+		$response = $this->controller->create('uuid', 'bob@example.test');
+		$other = $this->controller->create('uuid', 'carol@example.test');
+
+		$this->assertSame(422, $response->getStatus());
+		$this->assertSame('RECIPIENT_UNAVAILABLE', $response->getData()['code']);
+		$this->assertEquals($response->getData(), $other->getData());
+		$this->assertArrayNotHasKey('invitation', $response->getData());
+		$this->assertArrayNotHasKey('link', $response->getData());
+	}
+
+	public function testAnExpiredOwnInvitationAsksForRenewalAndNeverSendsALink(): void {
+		$this->emails->method('createAndSend')->willThrowException(new InvitationRenewalRequiredException($this->created()->invitation));
+
+		$response = $this->controller->create('uuid', 'bob@example.test');
+
+		$this->assertSame(409, $response->getStatus());
+		$this->assertSame('RENEWAL_REQUIRED', $response->getData()['code']);
+		$this->assertSame(3, $response->getData()['invitation']['id']);
+		$this->assertArrayNotHasKey('link', $response->getData());
+	}
+
+	public function testTheCooldownIsATooManyRequestsWithNoLink(): void {
+		$this->emails->method('createAndSend')->willThrowException(new InvitationSendBusyException());
+
+		$response = $this->controller->create('uuid', 'bob@example.test');
+
+		$this->assertSame(429, $response->getStatus());
+		$this->assertSame('SEND_COOLDOWN', $response->getData()['code']);
+		$this->assertArrayNotHasKey('link', $response->getData());
+	}
+
+	public function testRenewingReportsRenewedAndTheEmailHandoff(): void {
+		$this->emails->expects($this->once())->method('renewAndSend')->with(3, 'alice')->willReturn(new InvitationSendResult($this->created(), false, true));
+
+		$data = $this->controller->renew(3)->getData();
+
+		$this->assertTrue($data['success']);
+		$this->assertTrue($data['renewed']);
+		$this->assertFalse($data['resent']);
+		$this->assertSame('https://example.test/p/ref/RAW', $data['link']);
+	}
+
+	public function testRenewingALinkOnlyInvitationReportsNoEmail(): void {
+		$this->emails->method('renewAndSend')->willReturn(new InvitationSendResult($this->created(), false, false));
+
+		$this->assertArrayNotHasKey('emailHandedOff', $this->controller->renew(3)->getData());
+	}
+
+	public function testRenewalOutcomesUseTheSameMapping(): void {
+		$this->emails->method('renewAndSend')->willThrowException(new RecipientUnavailableException());
+
+		$this->assertSame('RECIPIENT_UNAVAILABLE', $this->controller->renew(3)->getData()['code']);
+	}
+
+	public function testTransportErrorsNeverReachTheClient(): void {
+		$this->emails->method('createAndSend')->willThrowException(new InvitationSendFailedException($this->created(), new \RuntimeException('smtp.internal.example: 550 secret detail')));
+
+		$response = $this->controller->create('uuid', 'bob@example.test');
+
+		$this->assertStringNotContainsString('smtp', json_encode($response->getData()));
+		$this->assertStringNotContainsString('550', json_encode($response->getData()));
 	}
 }

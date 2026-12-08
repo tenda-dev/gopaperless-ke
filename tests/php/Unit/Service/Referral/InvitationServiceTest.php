@@ -19,6 +19,7 @@ use OCA\Libresign\Exception\Campaign\InvalidCampaignException;
 use OCA\Libresign\Service\Referral\InvitationService;
 use OCA\Libresign\Service\Referral\ReferralLinkBuilder;
 use OCA\Libresign\Service\Referral\ReferralTokenService;
+use OCA\Libresign\Service\Referral\ReferralTokenVault;
 use OCA\Libresign\Tests\Unit\Service\Campaign\CampaignFixtures;
 use PHPUnit\Framework\MockObject\MockObject;
 
@@ -29,6 +30,7 @@ final class InvitationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 	private CampaignReferralConfigMapper&MockObject $configs;
 	private ReferralInvitationMapper&MockObject $invitations;
 	private ReferralLinkBuilder&MockObject $links;
+	private ReferralTokenVault&MockObject $vault;
 	private InvitationService $service;
 
 	public function setUp(): void {
@@ -37,7 +39,8 @@ final class InvitationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->configs = $this->createMock(CampaignReferralConfigMapper::class);
 		$this->invitations = $this->createMock(ReferralInvitationMapper::class);
 		$this->links = $this->createMock(ReferralLinkBuilder::class);
-		$this->service = new InvitationService($this->campaigns, $this->configs, $this->invitations, new ReferralTokenService(), $this->links);
+		$this->vault = $this->createMock(ReferralTokenVault::class);
+		$this->service = new InvitationService($this->campaigns, $this->configs, $this->invitations, new ReferralTokenService(), $this->links, $this->vault);
 	}
 
 	public function testStoresOnlyTheHashAndPutsTheRawTokenInTheLinkOnly(): void {
@@ -145,7 +148,7 @@ final class InvitationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$invitation->setId(3);
 		$invitation->setInviterUserId('alice');
 		$this->invitations->method('findById')->willReturn($invitation);
-		$this->invitations->expects($this->never())->method('update');
+		$this->invitations->expects($this->never())->method('revokeForInviter');
 
 		$this->expectException(CampaignNotFoundException::class);
 		$this->service->revoke(3, 'mallory');
@@ -157,7 +160,11 @@ final class InvitationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$invitation->setInviterUserId('alice');
 		$invitation->setTokenExpiresAt(new \DateTime('+1 day'));
 		$this->invitations->method('findById')->willReturn($invitation);
-		$this->invitations->expects($this->once())->method('update')->willReturnArgument(0);
+		$this->invitations->expects($this->once())->method('revokeForInviter')->with(3, 'alice')->willReturnCallback(function () use ($invitation): bool {
+			$invitation->setStatusEnum(InvitationStatus::REVOKED);
+
+			return true;
+		});
 
 		$this->assertSame(InvitationStatus::REVOKED, $this->service->revoke(3, 'alice')->getStatusEnum());
 		$this->assertSame(InvitationStatus::REVOKED, $this->service->revoke(3, 'alice')->getStatusEnum());
@@ -242,5 +249,139 @@ final class InvitationServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 			$this->assertStringNotContainsString('Qualification', $type);
 			$this->assertStringNotContainsString('Mailer', $type);
 		}
+	}
+
+	public function testAnEmailInvitationStoresTheRecipientAndTheSealedTokenAndStillOnlyTheHash(): void {
+		$this->campaigns->method('findByUuid')->willReturn($this->campaign());
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$sealed = null;
+		$this->vault->method('seal')->willReturnCallback(function (string $raw) use (&$sealed): string {
+			$sealed = $raw;
+
+			return 'ciphertext-of-token';
+		});
+		$stored = null;
+		$this->invitations->method('insert')->willReturnCallback(function (ReferralInvitation $invitation) use (&$stored) {
+			$stored = $invitation;
+
+			return $invitation;
+		});
+		$this->links->method('build')->willReturnArgument(0);
+
+		$created = $this->service->createForRecipient('uuid', 'alice', 'bob@example.test');
+
+		$this->assertSame('bob@example.test', $stored->getRecipientEmail());
+		$this->assertSame('ciphertext-of-token', $stored->getTokenCiphertext());
+		$this->assertSame($created->link, $sealed, 'the sealed token is the one in the link');
+		$this->assertSame(hash('sha256', $created->link), $stored->getTokenHash());
+		$this->assertNull($stored->getMailHandoffAt());
+		$this->assertNull($stored->getMailSendClaimedAt());
+	}
+
+	public function testALinkOnlyInvitationStoresNeitherRecipientNorCiphertext(): void {
+		$this->campaigns->method('findByUuid')->willReturn($this->campaign());
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$this->vault->expects($this->never())->method('seal');
+		$stored = null;
+		$this->invitations->method('insert')->willReturnCallback(function (ReferralInvitation $invitation) use (&$stored) {
+			$stored = $invitation;
+
+			return $invitation;
+		});
+		$this->links->method('build')->willReturn('https://example.test/p/ref/x');
+
+		$this->service->create('uuid', 'alice');
+
+		$this->assertNull($stored->getRecipientEmail());
+		$this->assertNull($stored->getTokenCiphertext());
+	}
+
+	private function expiredOwn(?string $recipient = 'bob@example.test'): ReferralInvitation {
+		$invitation = new ReferralInvitation();
+		$invitation->setId(3);
+		$invitation->setCampaignId(5);
+		$invitation->setInviterUserId('alice');
+		$invitation->setRecipientEmail($recipient);
+		$invitation->setTokenHash(str_repeat('a', 64));
+		$invitation->setTokenExpiresAt(new \DateTime('-1 hour', new \DateTimeZone('UTC')));
+		$invitation->setMailHandoffAt(new \DateTime('-2 days', new \DateTimeZone('UTC')));
+
+		return $invitation;
+	}
+
+	public function testRenewalRotatesTheTokenOnTheSameInvitationWithACasOnTheObservedExpiry(): void {
+		$invitation = $this->expiredOwn();
+		$this->invitations->method('findById')->willReturn($invitation);
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$this->vault->method('seal')->willReturn('new-ciphertext');
+		$this->links->method('build')->willReturnArgument(0);
+		$captured = [];
+		$this->invitations->expects($this->once())->method('renew')->willReturnCallback(function (...$args) use (&$captured): bool {
+			$captured = $args;
+
+			return true;
+		});
+
+		$created = $this->service->renew(3, 'alice');
+
+		[$id, $inviter, $observed, $hash, $cipher, $newExpiry] = $captured;
+		$this->assertSame([3, 'alice'], [$id, $inviter]);
+		$this->assertSame($invitation->getTokenExpiresAt(), $observed);
+		$this->assertSame(hash('sha256', $created->link), $hash);
+		$this->assertNotSame(str_repeat('a', 64), $hash, 'a new token');
+		$this->assertSame('new-ciphertext', $cipher);
+		$this->assertGreaterThan(new \DateTime('now', new \DateTimeZone('UTC')), $newExpiry);
+		$this->assertNotNull($invitation->getMailHandoffAt(), 'the recorded hand-off is not touched by renewing');
+	}
+
+	public function testRenewingALinkOnlyInvitationStoresNoCiphertext(): void {
+		$this->invitations->method('findById')->willReturn($this->expiredOwn(null));
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$this->vault->expects($this->never())->method('seal');
+		$this->links->method('build')->willReturnArgument(0);
+		$this->invitations->expects($this->once())->method('renew')->with(3, 'alice', $this->anything(), $this->anything(), null, $this->anything())->willReturn(true);
+
+		$this->service->renew(3, 'alice');
+	}
+
+	public function testARevokedInvitationIsTerminalAndNeverRenewed(): void {
+		$invitation = $this->expiredOwn();
+		$invitation->setStatusEnum(InvitationStatus::REVOKED);
+		$this->invitations->method('findById')->willReturn($invitation);
+		$this->invitations->expects($this->never())->method('renew');
+
+		$this->expectException(InvalidCampaignException::class);
+		$this->service->renew(3, 'alice');
+	}
+
+	public function testOnlyTheInviterCanRenew(): void {
+		$this->invitations->method('findById')->willReturn($this->expiredOwn());
+		$this->invitations->expects($this->never())->method('renew');
+
+		$this->expectException(CampaignNotFoundException::class);
+		$this->service->renew(3, 'mallory');
+	}
+
+	public function testALosingRenewalRaceIsReportedAndRotatesNothing(): void {
+		$this->invitations->method('findById')->willReturn($this->expiredOwn());
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$this->vault->method('seal')->willReturn('c');
+		$this->invitations->method('renew')->willReturn(false);
+
+		$this->expectException(InvalidCampaignException::class);
+		$this->service->renew(3, 'alice');
+	}
+
+	public function testARetiredCampaignCannotRenewAnInvitation(): void {
+		$this->invitations->method('findById')->willReturn($this->expiredOwn());
+		$this->campaigns->method('findById')->willReturn($this->campaign(CampaignStatus::RETIRED));
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig());
+		$this->invitations->expects($this->never())->method('renew');
+
+		$this->expectException(InvalidCampaignException::class);
+		$this->service->renew(3, 'alice');
 	}
 }

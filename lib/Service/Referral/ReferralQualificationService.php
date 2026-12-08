@@ -277,8 +277,9 @@ class ReferralQualificationService {
 		}
 		// Click campaigns qualify at the click; there is nothing to bind. A
 		// hand-off campaign qualifies on the inviter's own event, never on an
-		// invited account. A retired Campaign takes no new activity. Inviting
-		// yourself never counts.
+		// invited account, and a conversion row bound to the invitee would be
+		// read as "hand-off processed" by the recovery scan, so none is made.
+		// A retired Campaign takes no new activity. Inviting yourself never counts.
 		if (in_array($config->getQualifyingActionEnum(), [ReferralQualifyingAction::LINK_CLICKED, ReferralQualifyingAction::INVITATION_SENT], true)
 			|| !$campaign->acceptsActivityAt($now)
 			|| $invitation->getInviterUserId() === $userId) {

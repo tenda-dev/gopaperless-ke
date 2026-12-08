@@ -206,6 +206,34 @@ final class ReferralQualificationServiceTest extends \OCA\Libresign\Tests\Unit\T
 		$this->service->onAccountEvent(ReferralTrigger::ACCOUNT_CREATED, 'bob', 'cookie-value');
 	}
 
+	public function testAnInvitationSentCampaignNeverQualifiesOnAClick(): void {
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onLinkConfirmed($this->interaction());
+	}
+
+	/**
+	 * Registration through the link of a hand-off campaign makes no conversion
+	 * row: it would read as "hand-off processed" to the recovery scan, and the
+	 * reward belongs to the inviter's own event. The invitee is therefore not
+	 * bound to the invitation beyond the interaction itself.
+	 */
+	public function testRegistrationThroughAnInvitationSentCampaignBindsNothingAndRewardsNothing(): void {
+		$this->attribution->method('resolve')->willReturn($this->interaction());
+		$this->invitations->method('findById')->willReturn($this->invitation());
+		$this->campaigns->method('findById')->willReturn($this->campaign());
+		$this->lockHeld('INVITATION_SENT');
+		$this->conversions->method('findPendingByInvitedUser')->willReturn([]);
+		$this->conversions->expects($this->never())->method('insert');
+		$this->rewards->expects($this->never())->method('issue');
+
+		$this->service->onAccountEvent(ReferralTrigger::ACCOUNT_CREATED, 'bob', 'cookie-value');
+		$this->service->onAccountEvent(ReferralTrigger::FIRST_LOGIN, 'bob', 'cookie-value');
+	}
+
 	public function testInvitingYourselfNeverBinds(): void {
 		$this->attribution->method('resolve')->willReturn($this->interaction());
 		$this->invitations->method('findById')->willReturn($this->invitation('bob'));

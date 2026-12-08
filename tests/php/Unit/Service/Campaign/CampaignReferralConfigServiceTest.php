@@ -98,6 +98,20 @@ final class CampaignReferralConfigServiceTest extends \OCA\Libresign\Tests\Unit\
 		$this->addToAssertionCount(1);
 	}
 
+	public function testAStoredInvitationSentConfigurationIsActivatable(): void {
+		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig('INVITATION_SENT'));
+		$this->service->assertActivatable(5);
+		$this->addToAssertionCount(1);
+	}
+
+	public function testAnInvitationSentConfigurationCanBeSavedOnADraft(): void {
+		$this->campaigns->method('findByIdForUpdate')->willReturn($this->campaign(CampaignStatus::DRAFT));
+		$this->configs->method('findByCampaignId')->willReturn(null);
+		$this->configs->expects($this->once())->method('insert')->willReturnArgument(0);
+		$saved = $this->service->save(5, new ReferralConfigInput('INVITATION_SENT', 'SIGN_DOCUMENT', 1));
+		$this->assertSame('INVITATION_SENT', $saved->getQualifyingAction());
+	}
+
 	public function testAStoredConfigurationIsRevalidatedAtActivation(): void {
 		$this->configs->method('findByCampaignId')->willReturn($this->referralConfig('LINK_CLICKED'));
 		$this->expectException(InvalidCampaignException::class);

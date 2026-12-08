@@ -9,13 +9,16 @@ declare(strict_types=1);
 namespace OCA\Libresign\Service\Referral;
 
 /**
- * The email was handed to the transport. $handoffRecordedNow is false when the
- * hand-off had already been recorded by an earlier call.
+ * The email was handed to the transport (or, for a renewed link-only
+ * invitation, the new link was issued). $handoffRecordedNow is false when the
+ * hand-off had already been recorded by an earlier call. $reused is true when
+ * an existing invitation was resent or renewed rather than newly created.
  */
 final class InvitationSendResult {
 	public function __construct(
 		public readonly CreatedInvitation $created,
 		public readonly bool $handoffRecordedNow,
+		public readonly bool $reused = false,
 	) {
 	}
 }

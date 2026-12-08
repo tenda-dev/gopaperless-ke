@@ -65,6 +65,7 @@ Developed with ❤️ by [LibreCode](https://librecode.coop). Help us transform 
 		<job>OCA\Libresign\BackgroundJob\ReconcileUnconsumedSignaturesJob</job>
 		<job>OCA\Libresign\BackgroundJob\ReconcileReferralRewardsJob</job>
 		<job>OCA\Libresign\BackgroundJob\RecoverReferralHandoffsJob</job>
+		<job>OCA\Libresign\BackgroundJob\PurgeReferralInvitationDataJob</job>
 	</background-jobs>
 	<repair-steps>
 		<post-migration>

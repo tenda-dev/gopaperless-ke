@@ -15,8 +15,9 @@ use OCP\DB\Exception;
  * Persists the first mail hand-off of an invitation.
  *
  * Only call this after the mail transport accepted the message. It does not
- * send mail, create a conversion or issue a reward: those are wired in a later
- * checkpoint, together, so no reward can precede a recorded hand-off.
+ * send mail, create a conversion or issue a reward: the caller
+ * (InvitationEmailService) processes the hand-off only after this records it,
+ * so no reward can precede a recorded hand-off.
  *
  * Failure window (accepted by design): email is at-least-once. If the process
  * dies after the transport accepted the message but before this call, a retry

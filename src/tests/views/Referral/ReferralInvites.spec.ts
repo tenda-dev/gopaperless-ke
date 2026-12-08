@@ -45,13 +45,34 @@ describe('ReferralInvites', () => {
 			: ocs({ invitation: invitation(2), link: 'https://example.test/p/ref/abc' })
 	})
 
-	const mountView = () => mount(ReferralInvites, { global: { stubs: { NcIconSvgWrapper: true } } })
+	const mountView = () => mount(ReferralInvites, { global: { stubs: { NcIconSvgWrapper: true, NcDialog: { template: '<div class="nc-dialog"><slot /></div>' } } } })
 
 	it('shows the reward and the existing invitations', async () => {
 		const wrapper = mountView()
 		await flushPromises()
-		expect(wrapper.text()).toContain('Reward: 3 document signatures')
+		expect(wrapper.text()).toContain('Earn 3 free signing credits when your invited friend signs their first document.')
+		expect(wrapper.text()).not.toContain('Only an invitation sent by email earns the reward')
 		expect(wrapper.text()).toContain('Active')
+	})
+
+	it('words an invitation-email campaign as inviter-side and says a bare link earns nothing', async () => {
+		const base = getImpl
+		getImpl = (url: string) => url.endsWith('/campaigns')
+			? ocs({ campaigns: [{ uuid: 'u-5', name: 'Launch', rewardProductCode: 'SIGN_DOCUMENT', rewardUses: 1, qualifyingAction: 'INVITATION_SENT' }] })
+			: base(url)
+		const wrapper = mountView()
+		await flushPromises()
+		expect(wrapper.text()).toContain('Earn 1 free signing credit when your invitation email is successfully sent.')
+		expect(wrapper.text()).toContain('A link you share yourself does not.')
+	})
+
+	it('opens the email dialog from Invite by email', async () => {
+		const wrapper = mountView()
+		await flushPromises()
+		expect(wrapper.find('.nc-dialog').exists()).toBe(false)
+		await button(wrapper, 'Invite by email').trigger('click')
+		expect(wrapper.find('.nc-dialog').exists()).toBe(true)
+		expect(wrapper.text()).toContain('Earn free signing credits by inviting your friends and family.')
 	})
 
 	it('shows an empty state when no campaign is running', async () => {

@@ -14,6 +14,7 @@ use OCA\Libresign\Db\ReferralInteraction;
 use OCA\Libresign\Db\ReferralInteractionMapper;
 use OCA\Libresign\Db\ReferralInvitationMapper;
 use OCA\Libresign\Enum\Referral\InvitationStatus;
+use OCA\Libresign\Enum\Referral\ReferralQualifyingAction;
 use OCP\DB\Exception;
 use Ramsey\Uuid\Uuid;
 
@@ -100,8 +101,14 @@ class InteractionService {
 		$interaction->setFingerprintHash($fingerprint);
 		$interaction->setDedupKey($dedupKey);
 		// Fixed now, from the configuration of this moment, and independent of
-		// the token's own expiry.
-		$interaction->setAttributionExpiresAt(\DateTime::createFromImmutable($now->modify('+' . $config->getAttributionWindow() . ' seconds')));
+		// the token's own expiry. A hand-off campaign rewards the inviter, not
+		// the visitor, so its attribution window is not the activity window
+		// (which does not apply to it): the visitor gets one more token lifetime
+		// from the click to finish registering.
+		$seconds = $config->getQualifyingActionEnum() === ReferralQualifyingAction::INVITATION_SENT
+			? $config->getReferralTokenTtl()
+			: $config->getAttributionWindow();
+		$interaction->setAttributionExpiresAt(\DateTime::createFromImmutable($now->modify('+' . $seconds . ' seconds')));
 
 		try {
 			return new InteractionResult(InteractionOutcome::RECORDED, $this->interactionMapper->insert($interaction));

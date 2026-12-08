@@ -27,7 +27,13 @@ export const UNAVAILABLE_REASONS: Record<string, string> = {
 }
 
 /** Actions the backend accepts today; first paid purchase is not observed yet. */
-export const ACTION_VALUES = ['LINK_CLICKED', 'REGISTRATION_COMPLETED', 'FIRST_LOGIN', 'FIRST_SIGNATURE'] as const
+export const ACTION_VALUES = ['INVITATION_SENT', 'LINK_CLICKED', 'REGISTRATION_COMPLETED', 'FIRST_LOGIN', 'FIRST_SIGNATURE'] as const
+
+/**
+ * The inviter's own event rewards them, so nothing the invited person does
+ * (and therefore no attribution window) takes part in qualifying.
+ */
+export const usesAttributionWindow = (action: string): boolean => action !== 'INVITATION_SENT'
 
 /** The editable shape of the referral programme. Numbers stay nullable while typing. */
 export interface ConfigDraft {
@@ -75,7 +81,12 @@ export function validateConfig(draft: ConfigDraft): Record<string, string> {
 	if (!positive(draft.rewardUses)) {
 		errors.rewardUses = 'Enter a whole number of uses, 1 or more.'
 	}
-	for (const [key, value] of [['tokenTtlDays', draft.tokenTtlDays], ['attributionDays', draft.attributionDays]] as const) {
+	const lifetimes = [['tokenTtlDays', draft.tokenTtlDays], ['attributionDays', draft.attributionDays]] as const
+	for (const [key, value] of lifetimes) {
+		// A hidden, irrelevant field must not block saving with an error nobody can see.
+		if (key === 'attributionDays' && !usesAttributionWindow(draft.qualifyingAction)) {
+			continue
+		}
 		if (!positive(value) || value > 90) {
 			errors[key] = 'Enter a whole number of days between 1 and 90.'
 		}
@@ -104,7 +115,8 @@ export function toConfigInput(draft: ConfigDraft): ReferralConfigInput {
 		rewardProductCode: draft.rewardProductCode,
 		rewardUses: draft.rewardUses as number,
 		referralTokenTtl: (draft.tokenTtlDays as number) * DAY,
-		attributionWindow: (draft.attributionDays as number) * DAY,
+		// Irrelevant for an inviter-side action, so a blank hidden field falls back to the default.
+		attributionWindow: (usesAttributionWindow(draft.qualifyingAction) || positive(draft.attributionDays) ? (draft.attributionDays as number) : 30) * DAY,
 		maxConversionsPerInvitation: draft.maxPerInvitation,
 		maxRewardsPerCampaign: draft.maxPerCampaign,
 	}

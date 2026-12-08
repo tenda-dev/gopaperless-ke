@@ -198,4 +198,41 @@ final class InteractionServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {
 		$this->assertTrue($this->service->isLinkUsable($this->raw));
 		$this->assertFalse($this->service->isLinkUsable('garbage'));
 	}
+
+	public function testAHandoffCampaignGivesTheVisitorOneTokenLifetimeNotTheHiddenAttributionWindow(): void {
+		$this->invitations->method('findByTokenHash')->willReturn($this->invitation('+1 day'));
+		$config = $this->referralConfig('INVITATION_SENT', 1);
+		$config->setReferralTokenTtl(7 * 86400);
+		$config->setAttributionWindow(90 * 86400);
+		$this->liveCampaign($config);
+		$this->interactions->method('findByInvitationAndDedupKey')->willReturn(null);
+		$this->interactions->method('insert')->willReturnArgument(0);
+
+		$before = time();
+		$result = $this->service->confirm($this->raw, self::FINGERPRINT);
+
+		$deadline = $result->interaction?->getAttributionExpiresAt()->getTimestamp();
+		$this->assertGreaterThanOrEqual($before + 7 * 86400, $deadline);
+		$this->assertLessThan($before + 8 * 86400, $deadline, 'the 90-day window plays no part');
+		$this->assertGreaterThan(
+			$this->invitation('+1 day')->getTokenExpiresAt()->getTimestamp(),
+			$deadline,
+			'registration can finish after the token that started it has expired',
+		);
+	}
+
+	public function testAClickCampaignStillUsesItsConfiguredAttributionWindow(): void {
+		$this->invitations->method('findByTokenHash')->willReturn($this->invitation());
+		$config = $this->referralConfig('FIRST_SIGNATURE', 1);
+		$config->setReferralTokenTtl(7 * 86400);
+		$config->setAttributionWindow(30 * 86400);
+		$this->liveCampaign($config);
+		$this->interactions->method('findByInvitationAndDedupKey')->willReturn(null);
+		$this->interactions->method('insert')->willReturnArgument(0);
+
+		$before = time();
+		$result = $this->service->confirm($this->raw, self::FINGERPRINT);
+
+		$this->assertGreaterThanOrEqual($before + 30 * 86400, $result->interaction?->getAttributionExpiresAt()->getTimestamp());
+	}
 }

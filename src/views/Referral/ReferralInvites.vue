@@ -6,7 +6,7 @@
 	<div class="referral-invites">
 		<header>
 			<h2 class="referral-invites__title">{{ t('libresign', 'Invite people') }}</h2>
-			<p class="referral-invites__subtitle">{{ t('libresign', 'Share your personal link. You are rewarded when someone you invited completes the campaign action.') }}</p>
+			<p class="referral-invites__subtitle">{{ current ? rewardSentence(current) : t('libresign', 'Invite your friends and family.') }}</p>
 		</header>
 
 		<GpAlert v-if="feedback" :tone="feedback.tone" dismissible :dismiss-label="t('libresign', 'Dismiss')" @dismiss="feedback = null">
@@ -23,10 +23,13 @@
 				<GpFormRow v-if="store.campaigns.length > 1" :label="t('libresign', 'Campaign')" for-id="referral-campaign">
 					<GpSelect id="referral-campaign" v-model="campaignUuid" :options="campaignOptions" />
 				</GpFormRow>
-				<p v-if="current" class="referral-invites__reward">
-					{{ t('libresign', 'Reward: {uses} {product} for each qualifying invitee.', { uses: current.rewardUses, product: productLabel(current.rewardProductCode) }) }}
+				<p v-if="current && isInviterSideAction(current.qualifyingAction)" class="referral-invites__reward">
+					{{ t('libresign', 'Only an invitation sent by email earns the reward. A link you share yourself does not.') }}
 				</p>
-				<GpButton variant="primary" :loading="store.busy" @click="onCreate">{{ t('libresign', 'Create invitation link') }}</GpButton>
+				<div class="referral-invites__buttons">
+					<GpButton variant="primary" :disabled="store.busy || !current" @click="dialogOpen = true">{{ t('libresign', 'Invite by email') }}</GpButton>
+					<GpButton :loading="store.busy" @click="onCreate">{{ t('libresign', 'Create invitation link') }}</GpButton>
+				</div>
 
 				<div v-if="store.freshLink" class="referral-invites__fresh" role="status">
 					<p>{{ t('libresign', 'Copy this link now. For your security it is not shown again.') }}</p>
@@ -34,6 +37,8 @@
 					<GpButton size="sm" @click="copy">{{ copied ? t('libresign', 'Copied') : t('libresign', 'Copy link') }}</GpButton>
 				</div>
 			</GpCard>
+
+			<InviteByEmailDialog v-if="current" v-model="dialogOpen" :campaign="current" />
 
 			<GpCard :title="t('libresign', 'Your invitations')" flush>
 				<GpTable
@@ -69,10 +74,14 @@ import GpSelect from '@/components/ui/GpSelect.vue'
 import GpTable from '@/components/ui/GpTable.vue'
 import { useReferralStore } from '@/store/referral'
 
+import InviteByEmailDialog from './InviteByEmailDialog.vue'
+import { isInviterSideAction, rewardSentence } from './referralRewardCopy'
+
 const store = useReferralStore()
 const campaignUuid = ref<string | null>(null)
 const feedback = ref<{ tone: 'success' | 'danger', message: string } | null>(null)
 const copied = ref(false)
+const dialogOpen = ref(false)
 
 const campaignOptions = computed(() => store.campaigns.map(c => ({ value: c.uuid, label: c.name })))
 const current = computed(() => store.campaigns.find(c => c.uuid === campaignUuid.value) ?? null)
@@ -98,10 +107,6 @@ const rows = computed(() => store.invitations.map(invitation => ({
 	tone: statusTones[invitation.status],
 	revocable: invitation.status === 'active',
 })))
-
-function productLabel(code: string): string {
-	return code === 'CERTIFICATE_ACCESS' ? t('libresign', 'certificate access') : t('libresign', 'document signatures')
-}
 
 onMounted(async () => {
 	await store.fetchCampaigns()
@@ -152,6 +157,7 @@ async function copy() {
 
 	&__title { margin: 0; font: 600 22px/1.2 'Space Grotesk', 'Inter', system-ui, sans-serif; }
 	&__subtitle, &__reward, &__empty { margin: 4px 0 12px; color: var(--color-text-maxcontrast); font-size: 14px; }
+	&__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 	&__fresh { display: grid; gap: 8px; margin-top: 16px; }
 	&__link {
 		width: 100%;

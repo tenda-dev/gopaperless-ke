@@ -31,6 +31,7 @@ class InvitationService {
 		private ReferralInvitationMapper $invitationMapper,
 		private ReferralTokenService $tokens,
 		private ReferralLinkBuilder $links,
+		private ReferralTokenVault $vault,
 	) {
 	}
 
@@ -65,6 +66,72 @@ class InvitationService {
 	 * @throws InvalidCampaignException
 	 */
 	public function create(string $campaignUuid, string $inviterUserId): CreatedInvitation {
+		return $this->issue($campaignUuid, $inviterUserId, null);
+	}
+
+	/**
+	 * An invitation for one email recipient. The raw token is also kept sealed
+	 * (ICrypto) so the same link can be sent again. The caller has normalized
+	 * the address; the unique (recipient, campaign) index makes a concurrent
+	 * duplicate fail with a unique-constraint violation, which the caller reads
+	 * as "someone else created it".
+	 *
+	 * @param string $normalizedRecipient see RecipientEmail::normalize()
+	 * @throws CampaignNotFoundException
+	 * @throws InvalidCampaignException
+	 * @throws \OCP\DB\Exception
+	 */
+	public function createForRecipient(string $campaignUuid, string $inviterUserId, string $normalizedRecipient): CreatedInvitation {
+		return $this->issue($campaignUuid, $inviterUserId, $normalizedRecipient);
+	}
+
+	/**
+	 * Rotates the link of the inviter's own invitation: new token, ciphertext
+	 * (emailed invitations only), hash and expiry. The id and the recorded
+	 * hand-off are untouched, so renewing can never earn a second reward. Only
+	 * an active invitation can be renewed; a revoked one is terminal.
+	 *
+	 * @throws CampaignNotFoundException another user's invitation, or none
+	 * @throws InvalidCampaignException revoked, Campaign closed, or it changed meanwhile
+	 */
+	public function renew(int $invitationId, string $inviterUserId): CreatedInvitation {
+		$invitation = $this->invitationMapper->findById($invitationId);
+		if ($invitation === null || $invitation->getInviterUserId() !== $inviterUserId) {
+			throw new CampaignNotFoundException('Invitation not found');
+		}
+		if ($invitation->getStatusEnum() !== InvitationStatus::ACTIVE) {
+			throw new InvalidCampaignException('This invitation cannot be renewed');
+		}
+		$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+		$campaign = $this->campaignMapper->findById($invitation->getCampaignId());
+		$config = $this->configMapper->findByCampaignId($invitation->getCampaignId());
+		if ($campaign === null || $config === null || !$campaign->acceptsActivityAt($now) || $campaign->getPurpose() === CampaignPurpose::MERCHANDISING) {
+			throw new InvalidCampaignException('This campaign is not accepting referrals');
+		}
+
+		$rawToken = $this->tokens->generate();
+		$renewed = $this->invitationMapper->renew(
+			$invitation->getId(),
+			$inviterUserId,
+			$invitation->getTokenExpiresAt(),
+			$this->tokens->hash($rawToken),
+			$invitation->getRecipientEmail() === null ? null : $this->vault->seal($rawToken),
+			\DateTime::createFromImmutable($now->modify('+' . $config->getReferralTokenTtl() . ' seconds')),
+		);
+		if (!$renewed) {
+			throw new InvalidCampaignException('This invitation changed; reload and try again');
+		}
+		$fresh = $this->invitationMapper->findById($invitationId)
+			?? throw new CampaignNotFoundException('Invitation not found');
+
+		return new CreatedInvitation($fresh, $this->links->build($rawToken));
+	}
+
+	/**
+	 * @throws CampaignNotFoundException
+	 * @throws InvalidCampaignException
+	 */
+	private function issue(string $campaignUuid, string $inviterUserId, ?string $normalizedRecipient): CreatedInvitation {
 		$campaign = $this->campaignMapper->findByUuid($campaignUuid)
 			?? throw new CampaignNotFoundException('Campaign not found');
 		$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -75,12 +142,15 @@ class InvitationService {
 			?? throw new InvalidCampaignException('This campaign has no referral programme');
 
 		$rawToken = $this->tokens->generate();
-
 		$invitation = new ReferralInvitation();
 		$invitation->setCampaignId($campaign->getId());
 		$invitation->setInviterUserId($inviterUserId);
 		$invitation->setTokenHash($this->tokens->hash($rawToken));
 		$invitation->setTokenExpiresAt(\DateTime::createFromImmutable($now->modify('+' . $config->getReferralTokenTtl() . ' seconds')));
+		if ($normalizedRecipient !== null) {
+			$invitation->setRecipientEmail($normalizedRecipient);
+			$invitation->setTokenCiphertext($this->vault->seal($rawToken));
+		}
 		$invitation = $this->invitationMapper->insert($invitation);
 
 		return new CreatedInvitation($invitation, $this->links->build($rawToken));
@@ -98,8 +168,8 @@ class InvitationService {
 	}
 
 	/**
-	 * Only the inviter can revoke their link. Revoking stops new interactions;
-	 * interactions already established keep their attribution. Another user's
+	 * Only the inviter can revoke their link. Revoking is terminal and stops new
+	 * interactions; interactions already established keep their attribution. Another user's
 	 * invitation is reported as not found so ids cannot be probed.
 	 *
 	 * @throws CampaignNotFoundException
@@ -110,8 +180,10 @@ class InvitationService {
 			throw new CampaignNotFoundException('Invitation not found');
 		}
 		if ($invitation->getStatusEnum() !== InvitationStatus::REVOKED) {
-			$invitation->setStatusEnum(InvitationStatus::REVOKED);
-			$invitation = $this->invitationMapper->update($invitation);
+			// One conditional write: status, the sealed token, and (only when
+			// nothing was ever handed off) the recipient slot, together.
+			$this->invitationMapper->revokeForInviter($invitationId, $inviterUserId);
+			$invitation = $this->invitationMapper->findById($invitationId) ?? $invitation;
 		}
 
 		return $invitation;
