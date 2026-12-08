@@ -650,6 +650,8 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+@use './tokens.scss' as pay;
+
 .pay-config-error {
 	margin: 0 0 16px;
 	padding: 12px 14px;
@@ -658,8 +660,6 @@ onUnmounted(() => {
 	color: var(--color-error-text, var(--color-main-text));
 	font-size: 0.9em;
 }
-
-@use './tokens.scss' as pay;
 
 .payment-step {
 	@include pay.pay-tokens;
