@@ -8,11 +8,9 @@ declare(strict_types=1);
 
 /** @var array $_ */
 /** @var \OCP\IL10N $l */
+// The identity check after sign-in: src/passkey.ts frames SecurySign's SIDV here.
 ?>
-<div class="guest-box login-box gp-passkey" data-return-to="<?php p($_['returnTo']); ?>" data-logout-url="<?php p($_['logoutUrl']); ?>">
-	<iframe id="gp-passkey-frame"
-		class="gp-passkey__frame"
-		src="<?php p($_['frameUrl']); ?>"
-		title="<?php p($l->t('MIMI passkey check')); ?>"
-		allow="publickey-credentials-get"></iframe>
-</div>
+<div class="guest-box login-box gp-passkey"
+	data-return-to="<?php p($_['returnTo']); ?>"
+	data-logout-url="<?php p($_['logoutUrl']); ?>"
+	data-frame-url="<?php p($_['frameUrl']); ?>"></div>

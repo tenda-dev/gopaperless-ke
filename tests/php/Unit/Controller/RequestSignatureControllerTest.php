@@ -39,6 +39,8 @@ final class RequestSignatureControllerTest extends TestCase {
 	private LoggerInterface&MockObject $logger;
 	private IUser&MockObject $user;
 
+	private \OCA\Libresign\Service\RequesterIdentityService&\PHPUnit\Framework\MockObject\MockObject $identities;
+
 	protected function setUp(): void {
 		$this->request = $this->createMock(IRequest::class);
 		$this->l10n = $this->createMock(IL10N::class);
@@ -51,6 +53,7 @@ final class RequestSignatureControllerTest extends TestCase {
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->user = $this->createMock(IUser::class);
 
+		$this->user->method('getUID')->willReturn('jane');
 		$this->userSession->method('getUser')->willReturn($this->user);
 
 		$this->controller = new RequestSignatureController(
@@ -63,8 +66,38 @@ final class RequestSignatureControllerTest extends TestCase {
 			$this->requestSignatureService,
 			$this->fileMapper,
 			$this->logger,
-			$this->createMock(\OCA\Libresign\Service\RequesterIdentityService::class),
+			$this->identities = $this->createMock(\OCA\Libresign\Service\RequesterIdentityService::class),
 		);
+	}
+
+	/**
+	 * The page can't name the address a request goes out from: it is the
+	 * profile the person switched to after the identity check. Draft
+	 * autosaves (status 0) record none.
+	 */
+	#[DataProvider('requestedAsScenarios')]
+	public function testARequestGoesOutAsTheVerifiedProfile(int $status, ?string $workAddress, ?string $expected): void {
+		$file = new FileEntity();
+		$file->setId(30);
+		$this->identities->method('workAddress')->willReturn($workAddress);
+		$this->requestSignatureService->expects($this->once())->method('save')
+			->with($this->callback(static fn (array $data): bool => $data['requestedAs'] === $expected))
+			->willReturn($file);
+		$this->fileListService->method('formatFileWithChildren')->willReturn(['ok' => true]);
+
+		$this->controller->updateSignatureRequest(
+			signers: [],
+			uuid: '550e8400-e29b-41d4-a716-446655440000',
+			status: $status,
+		);
+	}
+
+	public static function requestedAsScenarios(): array {
+		return [
+			'sent in work mode' => [1, 'jane@acme.test', 'jane@acme.test'],
+			'sent in personal mode' => [1, null, null],
+			'draft autosave in work mode' => [0, 'jane@acme.test', null],
+		];
 	}
 
 	#[DataProvider('statusPayloadScenarios')]

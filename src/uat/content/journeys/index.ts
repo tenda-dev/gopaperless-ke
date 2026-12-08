@@ -27,10 +27,11 @@ import { j19 } from './j19'
 import { j20 } from './j20'
 import { j21 } from './j21'
 import { j22 } from './j22'
+import { j23 } from './j23'
 
 // Canonical catalogue
 export const journeys: Journey[] = [
 	j01, j02, j03, j04, j05, j06, j07, j08, j09,
 	j10, j11, j12, j13, j14, j15, j16, j17, j18, j19,
-	j20, j21, j22,
+	j20, j21, j22, j23,
 ]

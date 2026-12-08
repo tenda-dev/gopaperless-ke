@@ -26,7 +26,6 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 final class TuandikianeControllerTest extends TestCase {
-	private const PASSKEY = ['id' => 'credential', 'response' => ['signature' => 'sig']];
 
 	private TuandikianeService&MockObject $tuandikiane;
 	private SecurySignService&MockObject $signa;
@@ -55,60 +54,60 @@ final class TuandikianeControllerTest extends TestCase {
 		return $user;
 	}
 
-	public function testSendNeedsTheMimiPasskeyOfThisAccount(): void {
+	public function testSendNeedsThisAccountToPassTheIdentityCheck(): void {
 		$this->signedInWithOpenDraft();
-		$this->signa->method('verifyPasskey')->with(self::PASSKEY)->willReturn(false);
+		$this->signa->method('finishIdentityCheck')->with('tuandikiane')->willReturn(false);
 		$this->tuandikiane->expects($this->never())->method('send');
 
-		$response = $this->controller()->send('code', self::PASSKEY);
+		$response = $this->controller()->send('code');
 
 		$this->assertSame(403, $response->getStatus());
 		$this->assertSame('rejected', $response->getData()['error']);
 	}
 
-	public function testSendWithThePasskeySendsAndOffersTheSendersCard(): void {
+	public function testSendAfterTheIdentityCheckSendsAndOffersTheSendersCard(): void {
 		$user = $this->signedInWithOpenDraft();
-		$this->signa->method('verifyPasskey')->with(self::PASSKEY)->willReturn(true);
+		$this->signa->method('finishIdentityCheck')->with('tuandikiane')->willReturn(true);
 		$this->tuandikiane->expects($this->once())->method('send')->with($this->isInstanceOf(TuandikianeDraft::class), $user)
 			->willReturn('https://gp.test/apps/libresign/p/whatsapp/sr.mac');
 
-		$response = $this->controller()->send('code', self::PASSKEY);
+		$response = $this->controller()->send('code');
 
 		$this->assertSame(200, $response->getStatus());
 		$this->assertSame(['signUrl' => 'https://gp.test/apps/libresign/p/whatsapp/sr.mac'], $response->getData());
 	}
 
-	public function testSendWhileMimiIsDownSendsNothing(): void {
+	public function testSendWhileTheIdentityCheckIsDownSendsNothing(): void {
 		$this->signedInWithOpenDraft();
-		$this->signa->method('verifyPasskey')->willThrowException(new \RuntimeException('MIMI is unreachable.', 503));
+		$this->signa->method('finishIdentityCheck')->willThrowException(new \RuntimeException('SecurySign is unreachable.', 503));
 		$this->tuandikiane->expects($this->never())->method('send');
 
-		$this->assertSame(503, $this->controller()->send('code', self::PASSKEY)->getStatus());
+		$this->assertSame(503, $this->controller()->send('code')->getStatus());
 	}
 
-	public function testSendOnAnExpiredOrUsedCodeAsksForNoPasskey(): void {
+	public function testSendOnAnExpiredOrUsedCodeAsksForNoCheck(): void {
 		$this->session->method('getUser')->willReturn($this->createMock(IUser::class));
 		$this->tuandikiane->method('draftForCode')->willReturn(null);
-		$this->signa->expects($this->never())->method('verifyPasskey');
+		$this->signa->expects($this->never())->method('finishIdentityCheck');
 
-		$this->assertSame(410, $this->controller()->send('code', self::PASSKEY)->getStatus());
+		$this->assertSame(410, $this->controller()->send('code')->getStatus());
 	}
 
 	public function testSendThatLostARaceSaysSo(): void {
 		$this->signedInWithOpenDraft();
-		$this->signa->method('verifyPasskey')->willReturn(true);
+		$this->signa->method('finishIdentityCheck')->willReturn(true);
 		$this->tuandikiane->method('send')->willThrowException(new LibresignException('This link has expired.', 410));
 
-		$this->assertSame(410, $this->controller()->send('code', self::PASSKEY)->getStatus());
+		$this->assertSame(410, $this->controller()->send('code')->getStatus());
 	}
 
-	public function testTakingASlotNeedsThePasskeyToo(): void {
+	public function testTakingASlotNeedsTheIdentityCheckToo(): void {
 		$this->session->method('getUser')->willReturn($this->createMock(IUser::class));
 		$this->tuandikiane->method('unboundSlot')->willReturn(['draft' => new TuandikianeDraft(), 'slot' => [], 'signRequest' => null]);
-		$this->signa->method('verifyPasskey')->willReturn(false);
+		$this->signa->method('finishIdentityCheck')->willReturn(false);
 		$this->tuandikiane->expects($this->never())->method('bindCard');
 
-		$this->assertSame(403, $this->controller()->bind('card-code', self::PASSKEY)->getStatus());
+		$this->assertSame(403, $this->controller()->bind('card-code')->getStatus());
 	}
 
 	private function api(string $key): TuandikianeApiController {

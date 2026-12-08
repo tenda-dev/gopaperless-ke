@@ -2107,6 +2107,7 @@ export type components = {
         RequestedBy: {
             userId: string;
             displayName: string | null;
+            requestedAs?: string | null;
         };
         RootCertificate: {
             commonName: string;

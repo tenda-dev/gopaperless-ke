@@ -293,6 +293,8 @@ class FileListService {
 		$file['requested_by'] = [
 			'userId' => $file['userId'],
 			'displayName' => $this->userManager->get($file['userId'])?->getDisplayName(),
+			// The work address it was sent from; null when sent as the person.
+			'requestedAs' => $fileEntity->getRequestedAs(),
 		];
 		$file['created_at'] = $file['createdAt']->setTimezone(new \DateTimeZone('UTC'))->format(DateTimeInterface::ATOM);
 		$file['size'] = $this->getFileSize($fileEntity);
@@ -464,6 +466,7 @@ class FileListService {
 			'requested_by' => [
 				'userId' => $fileEntity->getUserId(),
 				'displayName' => $this->userManager->get($fileEntity->getUserId())?->getDisplayName(),
+				'requestedAs' => $fileEntity->getRequestedAs(),
 			],
 			'filesCount' => $filesCount,
 			'canSign' => $canSign,
@@ -842,6 +845,7 @@ class FileListService {
 			'requested_by' => [
 				'userId' => $mainEntity->getUserId(),
 				'displayName' => $this->userManager->get($mainEntity->getUserId())?->getDisplayName() ?? $mainEntity->getUserId(),
+				'requestedAs' => $mainEntity->getRequestedAs(),
 			],
 		];
 

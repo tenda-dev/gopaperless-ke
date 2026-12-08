@@ -2181,6 +2181,10 @@
                     "displayName": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "requestedAs": {
+                        "type": "string",
+                        "nullable": true
                     }
                 }
             },

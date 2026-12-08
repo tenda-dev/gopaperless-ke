@@ -851,101 +851,55 @@ class SecurySignService {
 	}
 
 	private const PASSKEY_KEY = 'libresign.mimi.passkey';
-	private const PASSKEY_STATE_KEY = 'libresign.mimi.passkey_state';
+	/** Session prefix: the identity check (SIDV) a page is waiting on, per purpose. */
+	private const CHECK_KEY = 'libresign.sidv.';
+	/** SecurySign's sign_in link lasts 600 seconds. */
+	private const CHECK_WINDOW = 600;
 
 	/**
-	 * Whether this session still owes the MIMI passkey check that follows
-	 * sign-in. Off while the switch is off or the MIMI client secret is unset.
+	 * Whether this session still owes the identity check that follows sign-in.
+	 * Off while the admin switch is off.
 	 */
 	public function passkeyPending(): bool {
 		return $this->applies()
 			&& $this->config->getValueBool(Application::APP_ID, 'mimi_passkey_enabled', true)
-			&& $this->config->getValueString(Application::APP_ID, 'mimi_client_secret') !== ''
 			&& $this->session->get(self::PASSKEY_KEY) === null;
 	}
 
 	/**
-	 * MIMI's page that runs the passkey prompt on MIMI's own origin, which
-	 * templates/mimi_passkey.php frames. MIMI lets only our registered origins
-	 * frame it. It opens in `$language` (Nextcloud's, like pt_BR) when MIMI has
-	 * that language, else in English.
-	 *
-	 * @return array{origin: string, url: string}
+	 * Start SecurySign's identity check (SIDV) for this person and remember it
+	 * for $purpose. The frame URL for the page to embed.
 	 */
-	public function passkeyFrame(string $language = 'en'): array {
-		$origin = $this->mimiOrigin();
-		// ponytail: MIMI translates by language, not region, so pt_BR asks for pt.
-		$lang = strtolower(explode('_', str_replace('-', '_', $language))[0]);
-		return ['origin' => $origin, 'url' => $origin . '/passkey/frame?' . http_build_query(['client_id' => $this->mimiClientId(), 'lang' => $lang])];
+	public function beginIdentityCheck(string $purpose, string $redirectUri): string {
+		$check = $this->startIdentityCheck($redirectUri, bin2hex(random_bytes(8)));
+		$this->session->set(self::CHECK_KEY . $purpose, ['id' => $check['id'], 'sub' => $check['sub'], 'at' => time()]);
+		return $check['frameUrl'];
 	}
 
 	/**
-	 * WebAuthn options for the user's MIMI passkey, which our page hands to
-	 * MIMI's frame. Null when MIMI holds no passkey for them. Throws 503 when
-	 * MIMI cannot answer.
+	 * Whether SecurySign says this person passed the check begun for $purpose.
+	 * One check, one answer, within SecurySign's 10 minutes. Throws 503 when
+	 * SecurySign can't answer.
 	 */
-	public function passkeyOptions(): ?array {
-		$answer = $this->mimi('options', ['subject' => $this->identity()['sub']]);
-		if ($answer['status'] === 404) {
-			return null;
-		}
-		if ($answer['status'] !== 200 || !is_array($answer['body']['options'] ?? null) || !is_string($answer['body']['state'] ?? null)) {
-			throw new \RuntimeException('MIMI answered HTTP ' . $answer['status'] . ' to the passkey request.', 503);
-		}
-		$this->session->set(self::PASSKEY_STATE_KEY, $answer['body']['state']);
-		return $answer['body']['options'];
-	}
-
-	/** True, and the check recorded as done, when MIMI accepts the assertion as this user's passkey. */
-	public function verifyPasskey(array $assertion): bool {
-		$state = $this->session->get(self::PASSKEY_STATE_KEY);
-		$this->session->remove(self::PASSKEY_STATE_KEY);
-		if (!is_string($state)) {
+	public function finishIdentityCheck(string $purpose): bool {
+		$pending = $this->session->get(self::CHECK_KEY . $purpose);
+		$this->session->remove(self::CHECK_KEY . $purpose);
+		if (!is_array($pending) || time() - (int)($pending['at'] ?? 0) > self::CHECK_WINDOW) {
 			return false;
 		}
-		$answer = $this->mimi('verify', ['state' => $state, 'response' => $assertion]);
-		if ($answer['status'] >= 500) {
-			throw new \RuntimeException('MIMI answered HTTP ' . $answer['status'] . ' to the passkey check.', 503);
-		}
-		$verified = $answer['status'] === 200 && ($answer['body']['verified'] ?? false) === true
-			&& ($answer['body']['subject'] ?? null) === $this->identity()['sub'];
-		if ($verified) {
-			$this->session->set(self::PASSKEY_KEY, time());
-		}
-		return $verified;
+		return $this->identityCheckPassed((string)$pending['id'], (string)$pending['sub']);
 	}
 
-	/** Lets this session in when MIMI cannot run the check, so an outage locks nobody out. */
+	/** The check after sign-in is done for this session. */
+	public function passkeyDone(): void {
+		$this->session->set(self::PASSKEY_KEY, time());
+	}
+
+	/** Lets this session in when SecurySign cannot run the check, so an outage locks nobody out. */
 	public function skipPasskey(string $reason): void {
-		$this->logger->warning('MIMI passkey check skipped: ' . $reason);
+		$this->logger->warning('Identity check after sign-in skipped: ' . $reason);
 		$this->session->set(self::PASSKEY_KEY, 'skipped');
 	}
-
-	private function mimiClientId(): string {
-		return $this->config->getValueString(Application::APP_ID, 'mimi_client_id', 'gopaperless');
-	}
-
-	/** @return array{status: int, body: array} */
-	private function mimi(string $action, array $payload): array {
-		try {
-			$response = $this->http->newClient()->post($this->mimiOrigin() . '/api/partner/passkey/' . $action, [
-				'json' => $payload,
-				'auth' => [
-					$this->mimiClientId(),
-					$this->config->getValueString(Application::APP_ID, 'mimi_client_secret'),
-				],
-				'connect_timeout' => 3,
-				'timeout' => 10,
-				'allow_redirects' => false,
-				'http_errors' => false,
-			]);
-		} catch (\Exception $e) {
-			throw new \RuntimeException('MIMI is unreachable.', 503, $e);
-		}
-		$body = json_decode((string)$response->getBody(), true);
-		return ['status' => $response->getStatusCode(), 'body' => is_array($body) ? $body : []];
-	}
-
 
 	/**
 	 * Claim NAMES only. The values are the user's identity and must not be logged.

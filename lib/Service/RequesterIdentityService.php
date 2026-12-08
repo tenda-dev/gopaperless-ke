@@ -137,6 +137,17 @@ class RequesterIdentityService {
 		}
 		return array_values(array_filter($identities, static fn (RequesterEmailIdentity $identity): bool => $identity->isActive()));
 	}
+	/** Whether $email is one of the person's active work (ASSOCIATED) addresses. */
+	public function isWorkAddress(string $userId, string $email): bool {
+		$normalized = self::normalizeEmail($email);
+		foreach ($this->getForUser($userId) as $identity) {
+			if ($identity->getNormalizedEmail() === $normalized && $identity->getIdentityType() === 'ASSOCIATED') {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public function ownsActiveIdentity(string $userId, string $email): bool {
 		$normalized = self::normalizeEmail($email);
 		if ($normalized === '') {

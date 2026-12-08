@@ -34,7 +34,7 @@
 				</div>
 			</div>
 			<div class="workflow-requester" v-if="file?.requested_by?.displayName && !state?.canSave">
-				Requested by {{ file?.requested_by?.displayName }}
+				Requested by {{ file?.requested_by?.displayName }}<template v-if="file?.requested_by?.requestedAs"> · {{ file.requested_by.requestedAs }}</template>
 			</div>
 
 			<!-- <div

@@ -25,6 +25,7 @@ use OCA\Libresign\Service\File\FileListService;
 use OCA\Libresign\Service\File\SettingsLoader;
 use OCA\Libresign\Service\FileAccessService;
 use OCA\Libresign\Service\FileService;
+use OCA\Libresign\Service\RequesterIdentityService;
 use OCA\Libresign\Service\RequestSignatureService;
 use OCA\Libresign\Service\SessionService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -85,6 +86,7 @@ class FileController extends AEnvironmentAwareController {
 		private SettingsLoader $settingsLoader,
 		private IURLGenerator $urlGenerator,
 		private FileAccessService $fileAccessService,
+		private RequesterIdentityService $requesterIdentityService,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -346,6 +348,9 @@ class FileController extends AEnvironmentAwareController {
 		];
 
 		$user = $this->userSession->getUser();
+		if ($requested_as !== null && $user !== null) {
+			$filter['requested_as_personal'] = !$this->requesterIdentityService->isWorkAddress($user->getUID(), $requested_as);
+		}
 		$return = $this->fileListService->listAssociatedFilesOfSignFlow($user, $page, $length, $filter, $sort, $details);
 
 		if ($user) {

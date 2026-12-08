@@ -173,7 +173,6 @@ import { FILE_STATUS } from '../constants.js'
  * 	uuid?: string | null
  * 	status?: number | null
  * 	signatureFlow?: SignatureFlowValue | null
- * 	requestedAs?: string | null
  * }} SaveSignatureRequestOptions
  */
 
@@ -1313,7 +1312,7 @@ const _filesStore = defineStore('files', () => {
 	 * @param {SaveSignatureRequestOptions} [payload]
 	 * @returns {Promise<SaveSignatureRequestResponse>}
 	 */
-	async function saveOrUpdateSignatureRequest({ visibleElements = [], signers = null, uuid = null, status = 0, signatureFlow = null, requestedAs = null } = {}) {
+	async function saveOrUpdateSignatureRequest({ visibleElements = [], signers = null, uuid = null, status = 0, signatureFlow = null } = {}) {
 		const store = getStore()
 		const entitlementStore = useEntitlementStore()
 		const sponsorshipWorkflowStore = useSponsorshipWorkflowStore()
@@ -1338,12 +1337,6 @@ const _filesStore = defineStore('files', () => {
 				status,
 				signatureFlow: flowValue,
 			},
-		}
-
-		// Only the explicit request submission carries requester identity.
-		// Draft autosaves and unrelated edits must not persist it.
-		if (status === 1 && requestedAs) {
-			config.data.requestedAs = requestedAs
 		}
 
 		if (uuid || selectedFile.uuid) {

@@ -77,7 +77,7 @@
 						</span>
 
 						<span class="hero__email">
-							{{ sponsorUserId }}
+							{{ sponsorAddress }}
 						</span>
 					</div>
 
@@ -183,6 +183,7 @@ import { useEntitlementStore } from '@/store/entitlement'
 import { DEFAULT_PRODUCT_CODE } from '@/constants/product'
 import { PaymentFlowType, usePaymentContextStore } from '@/store/paymentContext'
 import { useSignerContextStore } from '@/store/signerContext'
+import { useSignStore } from '@/store/sign.js'
 import { useUserContextStore } from '@/store/userContext'
 import { useEntitlementSync } from '@/composables/useEntitlementSync'
 
@@ -226,6 +227,14 @@ const hasSigningReservation = computed(
 const sponsorUserId = computed(
 	() => sponsorship.value?.sponsorUserId,
 )
+
+// The requester paid: name them by the address they sent the request from,
+// their work address when they sent it in work mode.
+const signStore = useSignStore()
+const sponsorAddress = computed(() => {
+	const requester = signStore.document?.requested_by
+	return (requester?.userId === sponsorUserId.value && requester?.requestedAs) || sponsorUserId.value
+})
 
 const isSelfReserved = computed(() =>
 	hasSigningReservation.value

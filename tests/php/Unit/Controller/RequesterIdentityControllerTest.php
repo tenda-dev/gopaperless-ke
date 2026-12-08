@@ -139,9 +139,7 @@ final class RequesterIdentityControllerTest extends TestCase {
 		$this->identities->expects($this->never())->method('synchronizeForUser');
 		$this->identities->method('getForUser')->with(self::UID)
 			->willReturn([$this->identity(self::EMAIL)]);
-		$this->config->method('getUserValue')->with(self::UID, Application::APP_ID, RequesterIdentityController::ACTIVE_PROFILE)
-			->willReturn(self::EMAIL);
-		$this->identities->method('ownsActiveIdentity')->with(self::UID, self::EMAIL)->willReturn(true);
+		$this->identities->method('workAddress')->with(self::UID)->willReturn(self::EMAIL);
 
 		$response = $this->controller()->index();
 

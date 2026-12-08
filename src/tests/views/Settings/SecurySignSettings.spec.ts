@@ -66,7 +66,7 @@ describe('SecurySignSettings.vue', () => {
 		expect(headings).toEqual([
 			'SecurySign connection',
 			'Sign with SecurySign',
-			'MIMI passkey check',
+			'Identity check after sign-in',
 			'Enrolment for users without a certificate',
 		])
 	})

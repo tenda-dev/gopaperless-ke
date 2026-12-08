@@ -784,9 +784,17 @@ class SignRequestMapper extends CachedQBMapper {
 
 		if ($filter) {
 			if (isset($filter['requested_as']) && $filter['requested_as'] !== '') {
-				$qb->andWhere(
-					$qb->expr()->eq('f.requested_as', $qb->createNamedParameter($filter['requested_as']))
-				);
+				// A profile filters only what this person sent: requests from others
+				// always show. Documents sent before work addresses existed carry no
+				// requested_as, and are the personal profile's.
+				$sentAs = [$qb->expr()->eq('f.requested_as', $qb->createNamedParameter($filter['requested_as']))];
+				if (!empty($filter['requested_as_personal'])) {
+					$sentAs[] = $qb->expr()->isNull('f.requested_as');
+				}
+				$qb->andWhere($qb->expr()->orX(
+					$qb->expr()->neq('f.user_id', $qb->createNamedParameter($userId)),
+					...$sentAs,
+				));
 			}
 			if (isset($filter['email']) && filter_var($filter['email'], FILTER_VALIDATE_EMAIL)) {
 				$or[] = $qb->expr()->andX(

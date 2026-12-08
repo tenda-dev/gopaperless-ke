@@ -93,9 +93,13 @@ class MailService {
 			$emailTemplate->addBodyText('');
 		}
 
+		$file = $this->getFileById($data->getFileId());
+		// Sent in work mode: say which organisation address asked, so the signer knows it's work.
+		if ($file->getRequestedAs()) {
+			$emailTemplate->addBodyText($this->l10n->t('Sent from %s.', [$file->getRequestedAs()]));
+		}
 		$emailTemplate->addBodyText($this->l10n->t('There is a document for you to sign. Access the link below:'));
 		$link = $this->urlGenerator->linkToRouteAbsolute('libresign.page.sign', ['uuid' => $data->getUuid()]);
-		$file = $this->getFileById($data->getFileId());
 		$emailTemplate->addBodyButton(
 			$this->l10n->t('Sign »%s«', [$file->getName()]),
 			$link

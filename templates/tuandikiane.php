@@ -11,11 +11,11 @@ declare(strict_types=1);
 // A Tuandikiane draft's review page, the page where a signer known only by phone
 // takes their signer slot, or the expired link. Laid out like the WhatsApp card
 // (whatsapp_sign.php), whose styles it shares; tuandikiane.ts moves it through
-// data-step and runs the MIMI passkey frame.
+// data-step and runs SecurySign's identity check (SIDV) in a frame.
 $mode = $_['mode'];
 $screens = [
-	'review' => [$l->t('Review your agreement'), $l->t('Check the details. When you tap Send, MIMI asks for your passkey, then everyone gets their signing link on WhatsApp.')],
-	'bind' => [$l->t('Confirm it\'s you'), $l->t('Use your MIMI passkey to link this signature to your account. Then you can sign.')],
+	'review' => [$l->t('Review your agreement'), $l->t('Check the details. When you tap Send, confirm it\'s you with your passkey, then everyone gets their signing link on WhatsApp.')],
+	'bind' => [$l->t('Confirm it\'s you'), $l->t('Use your passkey to link this signature to your account. Then you can sign.')],
 	'expired' => [$l->t('This link has expired.'), $l->t('Send your agreement on WhatsApp again.')],
 ];
 [$title, $line] = $screens[$mode] ?? $screens['expired'];
@@ -27,7 +27,6 @@ $whatsappIcon = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentCo
 	<?php if ($mode !== 'expired'): ?>
 	data-options-url="<?php p($_['optionsUrl']); ?>"
 	data-action-url="<?php p($_['actionUrl']); ?>"
-	data-frame-url="<?php p($_['frameUrl']); ?>"
 	<?php endif; ?>
 	<?php if ($mode === 'review'): ?>
 	data-pdf-url="<?php p($_['pdfUrl']); ?>"

@@ -98,7 +98,7 @@ final class SecurySignServiceTest extends TestCase {
 		$values = ['tendaworld_url' => 'https://gopaperless.mimi.ke'];
 		$service = $this->serviceWithConfig($values);
 
-		self::assertSame('https://gopaperless.mimi.ke', $service->passkeyFrame()['origin']);
+		self::assertStringStartsWith('https://gopaperless.mimi.ke/enrol?', $service->mimiEnrolmentUrl('sub-1', '', self::RETURN_URL));
 		self::assertStringStartsWith('https://tendaworld.com/onboarding/gopaperless?', $service->enrolmentUrl('s1', 'sub-1', '', self::RETURN_URL));
 		self::assertSame(['website' => '', 'mimi' => 'https://other.mimi.ke'], SecurySignService::splitAddresses('https://gopaperless.mimi.ke', 'https://other.mimi.ke'));
 		self::assertSame(['website' => 'https://tendaworld.com', 'mimi' => ''], SecurySignService::splitAddresses('https://tendaworld.com', ''));
@@ -131,20 +131,23 @@ final class SecurySignServiceTest extends TestCase {
 		self::assertFalse($service->passkeyPending());
 	}
 
-	public function testThePasskeyFrameIsMimisPageForOurClient(): void {
-		$appConfig = $this->createMock(IAppConfig::class);
-		$appConfig->method('getValueString')->willReturnCallback(
-			static fn (string $app, string $key, string $default = '') => $key === 'mimi_url' ? 'https://localhost:3000' : $default,
-		);
-		$service = new SecurySignService($appConfig, $this->createMock(IConfig::class), $this->createMock(ISession::class), $this->createMock(IUserSession::class), $this->createMock(IServerContainer::class), $this->createMock(IClientService::class), $this->createMock(LoggerInterface::class));
+	/** One check, one answer: no begun check, or a stale one, never asks SecurySign. */
+	public function testAnIdentityCheckIsAnsweredOnceAndOnlyWhileFresh(): void {
+		$store = ['libresign.sidv.login' => ['id' => 'req_1', 'sub' => 'sub-1', 'at' => time() - 601]];
+		$session = $this->createMock(ISession::class);
+		$session->method('get')->willReturnCallback(static function (string $key) use (&$store) {
+			return $store[$key] ?? null;
+		});
+		$session->method('remove')->willReturnCallback(static function (string $key) use (&$store): void {
+			unset($store[$key]);
+		});
+		$http = $this->createMock(IClientService::class);
+		$http->expects(self::never())->method('newClient');
+		$service = new SecurySignService($this->createMock(IAppConfig::class), $this->createMock(IConfig::class), $session, $this->createMock(IUserSession::class), $this->createMock(IServerContainer::class), $http, $this->createMock(LoggerInterface::class));
 
-		self::assertSame([
-			'origin' => 'https://localhost:3000',
-			'url' => 'https://localhost:3000/passkey/frame?client_id=gopaperless&lang=en',
-		], $service->passkeyFrame());
-		// Nextcloud names regions too; MIMI only needs the language.
-		self::assertStringEndsWith('&lang=pt', $service->passkeyFrame('pt_BR')['url']);
-		self::assertStringEndsWith('&lang=sw', $service->passkeyFrame('sw')['url']);
+		self::assertFalse($service->finishIdentityCheck('login'), 'older than SecurySign\'s 10 minutes');
+		self::assertArrayNotHasKey('libresign.sidv.login', $store);
+		self::assertFalse($service->finishIdentityCheck('login'), 'nothing begun');
 	}
 
 	public function testMissingCertificateIsDifferentFromAnOutage(): void {
