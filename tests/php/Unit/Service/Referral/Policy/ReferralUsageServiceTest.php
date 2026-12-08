@@ -14,7 +14,6 @@ use OCA\Libresign\Exception\Campaign\ReferralLimitExceededException;
 use OCA\Libresign\Service\Referral\Policy\ReferralPolicy;
 use OCA\Libresign\Service\Referral\Policy\ReferralPolicyService;
 use OCA\Libresign\Service\Referral\Policy\ReferralUsageService;
-use PHPUnit\Framework\MockObject\MockObject;
 
 /**
  * The mapper is an in-memory stand-in whose tryIncrement mimics the

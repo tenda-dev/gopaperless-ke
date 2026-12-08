@@ -58,7 +58,7 @@ class ReferralQualificationService {
 
 	/**
 	 * @param list<QualifyingActionEvaluator>|null $evaluators the stateless
-	 *        built-in set when null; a narrower set is only for tests
+	 *                                                         built-in set when null; a narrower set is only for tests
 	 */
 	public function __construct(
 		private CampaignMapper $campaignMapper,

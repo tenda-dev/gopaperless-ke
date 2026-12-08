@@ -18,7 +18,10 @@ final class FakeInvitationMailer implements InvitationMailer {
 	/** @var list<InvitationMessage> */
 	public array $sent = [];
 
-	public function __construct(private bool $validAddress = true, private ?\Throwable $failure = null) {
+	public function __construct(
+		private bool $validAddress = true,
+		private ?\Throwable $failure = null,
+	) {
 	}
 
 	#[\Override]

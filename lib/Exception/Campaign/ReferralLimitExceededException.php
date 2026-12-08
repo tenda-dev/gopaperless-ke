@@ -16,7 +16,9 @@ final class ReferralLimitExceededException extends \RuntimeException {
 	public const ATTEMPTS = 'DAILY_ATTEMPT_LIMIT';
 	public const HANDOFFS = 'DAILY_HANDOFF_LIMIT';
 
-	public function __construct(public readonly string $limit) {
+	public function __construct(
+		public readonly string $limit,
+	) {
 		parent::__construct('Daily referral limit reached: ' . $limit);
 	}
 }

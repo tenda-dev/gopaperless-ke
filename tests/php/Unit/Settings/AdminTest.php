@@ -10,6 +10,7 @@ namespace OCA\Libresign\Tests\Unit\Settings;
 
 use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Handler\CertificateEngine\CertificateEngineFactory;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\CertificatePolicyService;
 use OCA\Libresign\Service\DocMdp\ConfigService as DocMdpConfigService;
 use OCA\Libresign\Service\FooterService;
@@ -17,7 +18,6 @@ use OCA\Libresign\Service\IdentifyMethodService;
 use OCA\Libresign\Service\Operations\Analytics\OperationsAccessService;
 use OCA\Libresign\Service\Operations\Analytics\Report\PeriodReportService;
 use OCA\Libresign\Service\Operations\Analytics\Report\PeriodSchedule;
-use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\Payment\MnoRoutingRegistry;
 use OCA\Libresign\Service\Payment\PhoneOverrideAdminService;
 use OCA\Libresign\Service\Pricing\PricingParityService;

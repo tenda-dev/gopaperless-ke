@@ -28,7 +28,9 @@ class ReferralDailyUsageMapper {
 	private const COLUMNS = [self::ATTEMPTS, self::HANDOFFS, self::REWARDABLES];
 	private const TABLE = 'gopaperless_referral_daily_usage';
 
-	public function __construct(private IDBConnection $db) {
+	public function __construct(
+		private IDBConnection $db,
+	) {
 	}
 
 	public static function dayOf(\DateTimeInterface $at): string {

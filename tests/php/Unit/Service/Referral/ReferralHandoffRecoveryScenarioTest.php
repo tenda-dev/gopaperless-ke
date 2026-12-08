@@ -36,10 +36,10 @@ use OCA\Libresign\Service\Referral\Policy\ReferralUsageService;
 use OCA\Libresign\Service\Referral\ReferralAttributionService;
 use OCA\Libresign\Service\Referral\ReferralHandoffRecoveryService;
 use OCA\Libresign\Service\Referral\ReferralLinkBuilder;
+use OCA\Libresign\Service\Referral\ReferralQualificationService;
 use OCA\Libresign\Service\Referral\ReferralTokenService;
 use OCA\Libresign\Service\Referral\ReferralTokenVault;
 use OCA\Libresign\Service\Referral\RegisteredAccountLookup;
-use OCA\Libresign\Service\Referral\ReferralQualificationService;
 use OCA\Libresign\Service\Reward\RewardResult;
 use OCA\Libresign\Service\Reward\RewardService;
 use OCA\Libresign\Tests\Unit\Service\Campaign\CampaignFixtures;
@@ -49,8 +49,8 @@ use OCP\IAppConfig;
 use OCP\IDBConnection;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
-use OCP\Security\ICrypto;
 use OCP\Lock\ILockingProvider;
+use OCP\Security\ICrypto;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -278,7 +278,10 @@ final class ReferralHandoffRecoveryScenarioTest extends \OCA\Libresign\Tests\Uni
 		$users->method('getDisplayName')->willReturn('Alice');
 
 		$handoff = new class($invitationMapper, $this) extends InvitationMailHandoffService {
-			public function __construct(private ReferralInvitationMapper $mapper, private ReferralHandoffRecoveryScenarioTest $test) {
+			public function __construct(
+				private ReferralInvitationMapper $mapper,
+				private ReferralHandoffRecoveryScenarioTest $test,
+			) {
 			}
 
 			public function recordHandoff(int $invitationId): bool {
@@ -286,7 +289,9 @@ final class ReferralHandoffRecoveryScenarioTest extends \OCA\Libresign\Tests\Uni
 			}
 		};
 		$qualificationForSend = new class($this) extends ReferralQualificationService {
-			public function __construct(private ReferralHandoffRecoveryScenarioTest $test) {
+			public function __construct(
+				private ReferralHandoffRecoveryScenarioTest $test,
+			) {
 			}
 
 			public function onInvitationHandedOff(ReferralInvitation $invitation): void {

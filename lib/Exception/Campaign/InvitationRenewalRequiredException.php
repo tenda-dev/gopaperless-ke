@@ -16,7 +16,9 @@ use OCA\Libresign\Db\ReferralInvitation;
  * the stored token can no longer be recovered. Renewing rotates the link.
  */
 final class InvitationRenewalRequiredException extends \RuntimeException {
-	public function __construct(public readonly ReferralInvitation $invitation) {
+	public function __construct(
+		public readonly ReferralInvitation $invitation,
+	) {
 		parent::__construct('This invitation must be renewed before it can be sent again');
 	}
 }

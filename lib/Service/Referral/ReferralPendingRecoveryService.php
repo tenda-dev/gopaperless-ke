@@ -72,7 +72,7 @@ class ReferralPendingRecoveryService {
 	 * when campaigns are disabled or another execution holds the lock.
 	 *
 	 * @throws \Throwable when the page cannot be read or the cursor cannot be
-	 *         saved; the cursor is then left where it was
+	 *                    saved; the cursor is then left where it was
 	 */
 	public function recoverBatch(): int {
 		// `campaigns_enabled` pauses new qualification. While it is off nothing

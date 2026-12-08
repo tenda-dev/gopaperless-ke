@@ -30,8 +30,8 @@ class ReferralTokenVault {
 
 	/**
 	 * @return ?string the raw token, or null when the ciphertext cannot be
-	 *         decrypted (for example the instance secret changed) or does not
-	 *         belong to $tokenHash
+	 *                 decrypted (for example the instance secret changed) or does not
+	 *                 belong to $tokenHash
 	 */
 	public function open(?string $ciphertext, string $tokenHash): ?string {
 		if ($ciphertext === null || $ciphertext === '') {

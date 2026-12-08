@@ -22,7 +22,6 @@ use OCA\Libresign\Service\Campaign\CampaignOfferService;
 use OCA\Libresign\Service\Campaign\CampaignReferralConfigService;
 use OCA\Libresign\Service\Campaign\CampaignService;
 use OCA\Libresign\Service\Campaign\CampaignTypeCatalogue;
-use OCP\DB\Exception;
 use OCP\IDBConnection;
 use PHPUnit\Framework\MockObject\MockObject;
 

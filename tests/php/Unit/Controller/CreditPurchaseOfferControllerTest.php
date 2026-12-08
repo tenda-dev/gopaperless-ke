@@ -8,8 +8,8 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Tests\Unit\Controller;
 
-use OCA\Libresign\Exception\Offer\InvalidOfferTermsException;
 use OCA\Libresign\Controller\CreditPurchaseOfferController;
+use OCA\Libresign\Exception\Offer\InvalidOfferTermsException;
 use OCA\Libresign\Exception\Quote\OfferNotFoundException;
 use OCA\Libresign\Exception\Quote\OfferUnavailableException;
 use OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings;

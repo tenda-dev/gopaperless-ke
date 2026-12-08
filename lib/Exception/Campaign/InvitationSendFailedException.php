@@ -16,7 +16,10 @@ use OCA\Libresign\Service\Referral\CreatedInvitation;
  * exception. No handoff, conversion or reward was recorded.
  */
 final class InvitationSendFailedException extends \RuntimeException {
-	public function __construct(public readonly CreatedInvitation $created, \Throwable $previous) {
+	public function __construct(
+		public readonly CreatedInvitation $created,
+		\Throwable $previous,
+	) {
 		parent::__construct('The invitation email could not be sent', 0, $previous);
 	}
 }

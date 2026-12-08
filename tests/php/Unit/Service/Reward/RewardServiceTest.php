@@ -16,14 +16,14 @@ use OCA\Libresign\Db\PaymentMapper;
 use OCA\Libresign\Enum\Reward\RewardOutcome;
 use OCA\Libresign\Enum\Reward\RewardStatus;
 use OCA\Libresign\Service\Entitlement\EntitlementService;
+use OCA\Libresign\Service\Referral\Policy\ReferralPolicy;
+use OCA\Libresign\Service\Referral\Policy\ReferralPolicyService;
 use OCA\Libresign\Service\Reward\ConversionRef;
 use OCA\Libresign\Service\Reward\RewardService;
 use OCA\Libresign\Tests\Unit\Service\Campaign\CampaignFixtures;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 use PHPUnit\Framework\MockObject\MockObject;
-use OCA\Libresign\Service\Referral\Policy\ReferralPolicy;
-use OCA\Libresign\Service\Referral\Policy\ReferralPolicyService;
 use Psr\Log\LoggerInterface;
 
 final class RewardServiceTest extends \OCA\Libresign\Tests\Unit\TestCase {

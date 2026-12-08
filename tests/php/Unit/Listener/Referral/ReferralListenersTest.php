@@ -8,9 +8,9 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Tests\Unit\Listener\Referral;
 
+use OCA\Libresign\Db\SignRequest;
 use OCA\Libresign\Enum\Referral\ReferralTrigger;
 use OCA\Libresign\Events\SignedEvent;
-use OCA\Libresign\Db\SignRequest;
 use OCA\Libresign\Listener\Referral\ReferralAccountListener;
 use OCA\Libresign\Listener\Referral\ReferralSignedListener;
 use OCA\Libresign\Service\Campaign\CampaignAccessService;

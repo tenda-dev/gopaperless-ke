@@ -10,9 +10,9 @@ namespace OCA\Libresign\Tests\Unit\Service\Pricing;
 
 use OCA\Libresign\Controller\PaymentController;
 use OCA\Libresign\Controller\QuoteController;
+use OCA\Libresign\Service\Offer\CanonicalOfferProvisioner;
 use OCA\Libresign\Service\Payment\PaymentFactory;
 use OCA\Libresign\Service\Payment\PaymentInitiationService;
-use OCA\Libresign\Service\Offer\CanonicalOfferProvisioner;
 use OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings;
 use OCA\Libresign\Service\Pricing\ImplicitOfferResolver;
 use OCA\Libresign\Service\Pricing\OfferResolver;

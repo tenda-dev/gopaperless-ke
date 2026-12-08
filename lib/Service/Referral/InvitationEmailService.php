@@ -88,7 +88,7 @@ class InvitationEmailService {
 	 * @throws InvitationRenewalRequiredException the inviter's own invitation must be renewed first; nothing was sent
 	 * @throws InvitationSendBusyException another send holds the claim or the cooldown has not passed; nothing was sent
 	 * @throws InvitationSendFailedException the invitation exists but nothing was handed off
-	 *         (its previous exception is a ReferralLimitExceededException when the hand-off limit stopped the send)
+	 *                                       (its previous exception is a ReferralLimitExceededException when the hand-off limit stopped the send)
 	 */
 	public function createAndSend(string $campaignUuid, string $inviterUserId, string $recipientEmail, string $recipientName = ''): InvitationSendResult {
 		$recipientEmail = trim($recipientEmail);
