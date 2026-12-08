@@ -26,7 +26,7 @@
 		<!-- Floor exceeds cap: unsatisfiable minimum, surfaced rather than silently capped -->
 		<div v-else-if="hasFloorConflict" class="credits-modal__error">
 			<p>
-				You need to buy at least {{ props.minQuantity }} certified signatures, but you can buy at most {{ maxV }}
+				You need to buy at least {{ effectiveMin }} certified signatures, but you can buy at most {{ maxV }}
 			</p>
 		</div>
 
@@ -41,7 +41,7 @@
 				</span>
 			</div>
 
-			<div class="credits-modal__mode">
+			<div v-if="!isFixed" class="credits-modal__mode">
 				<span
 					class="credits-modal__mode-pill"
 					:class="isSnapped
@@ -53,7 +53,7 @@
 			</div>
 
 			<!-- Slider -->
-			<div class="credits-modal__slider">
+			<div v-if="!isFixed" class="credits-modal__slider">
 				<div
 					ref="trackRef"
 					class="slider-track"
@@ -116,13 +116,23 @@
 			</div>
 
 			<!-- Price -->
-			<div class="credits-modal__price">
+			<div
+				class="credits-modal__price"
+				:class="{ 'credits-modal__price--stale': !quoteState.isCurrent.value }"
+				:aria-busy="quoteState.isLoading.value"
+			>
 				<Transition
 					:name="animatePrice ? 'price-swap' : ''"
 					mode="out-in"
 				>
 					<div :key="quantity" class="credits-modal__price-inner">
 						<span class="credits-modal__price-amount">{{ formattedTotal }}</span>
+						<span
+							v-if="savingsLabel"
+							class="credits-modal__price-meta"
+						>
+							{{ savingsLabel }}
+						</span>
 						<span class="credits-modal__price-meta">
 							Includes {{ quantity }} certified signature{{ quantity === 1 ? '' : 's' }}
 						</span>
@@ -130,9 +140,24 @@
 				</Transition>
 			</div>
 
+			<p
+				v-if="quoteState.status.value === 'error'"
+				class="credits-modal__error"
+				role="alert"
+			>
+				<template v-if="isOfferConfigurationError(quoteState.error.value)">
+					{{ OFFER_CONFIGURATION_MESSAGE }}
+				</template>
+				<template v-else>
+					{{ quoteState.error.value?.message ?? 'Could not price this purchase.' }}
+					<button type="button" @click="quoteState.refresh()">Try again</button>
+				</template>
+			</p>
+
 			<button
 				type="button"
 				class="credits-modal__cta"
+				:disabled="!canContinue"
 				@click="handleContinue"
 			>
 				<span class="credits-modal__cta-label">Continue to payment</span>
@@ -153,11 +178,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { ProductPricing } from '@/composables/useProductPricing'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import { mdiArrowRight } from '@mdi/js'
 import { useCreditSlider } from '@/composables/useCreditSlider'
+import { useQuote } from '@/payment/useQuote'
+import { isOfferConfigurationError, OFFER_CONFIGURATION_MESSAGE, type QuoteOfferTerms, type QuoteResponse } from '@/payment/quote'
 
 const props = withDefaults(defineProps<{
 	pricing: ProductPricing
@@ -173,23 +200,33 @@ const props = withDefaults(defineProps<{
 
 	/** Optional starting value; clamped into the valid range. */
 	initialQuantity?: number
+	/**
+	 * Price this Offer instead of the legacy product. Absent keeps the legacy
+	 * product quote. The two are never sent together.
+	 */
+	offerCode?: string | null
 }>(), {
 	minQuantity: 0,
 	maxQuantity: 100,
 })
 
 const emit = defineEmits<{
-	(event: 'selected', payload: { quantity: number }): void
+	(event: 'selected', payload: { quantity: number, quote: QuoteResponse }): void
 	(event: 'close'): void
 }>()
 
 const {
-	unitPrice,
-	currency,
 	loadingProduct,
 	error,
 	reload,
 } = props.pricing
+
+// Offer purchasing constraints, when the backend quote carries them. A legacy
+// product quote has no offer block, so the props below stay authoritative.
+const offerTerms = ref<QuoteOfferTerms | null>(null)
+const effectiveMin = computed(() => offerTerms.value?.minQuantity ?? props.minQuantity)
+const effectiveMax = computed(() => offerTerms.value?.maxQuantity ?? props.maxQuantity)
+const isFixed = computed(() => offerTerms.value?.quantityModel === 'FIXED')
 
 const {
 	quantity,
@@ -217,22 +254,42 @@ const {
 	jumpToNextSnap,
 	jumpToPrevSnap,
 } = useCreditSlider({
-	minQuantity: () => props.minQuantity,
-	maxQuantity: () => props.maxQuantity,
+	minQuantity: () => effectiveMin.value,
+	maxQuantity: () => effectiveMax.value,
 	snapPoints: () => props.snapPoints,
 	initialQuantity: () => props.initialQuantity,
 })
 
-// --- pricing (unchanged) ----------------------------------------------------
+// --- pricing: backend quote only --------------------------------------------
 
-const totalAmount = computed(() => unitPrice.value * quantity.value)
+const quoteState = useQuote({
+	debounceMs: 250,
+	intent: () => ({
+		...(props.offerCode
+			? { offerCode: props.offerCode }
+			: { productCode: props.pricing.product.value?.code }),
+		quantity: quantity.value,
+	}),
+})
 
 const formattedTotal = computed(() =>
-	new Intl.NumberFormat('en-KE', {
-		style: 'currency',
-		currency: currency.value ?? 'KES',
-	}).format(totalAmount.value / 100),
+	quoteState.pricing.value?.finalAmountFormatted ?? '—',
 )
+
+const savingsLabel = computed(() => {
+	const pricing = quoteState.pricing.value
+	return pricing && pricing.savingsAmount > 0 && pricing.savingsFormatted
+		? `You save ${pricing.savingsFormatted}`
+		: null
+})
+
+// Bounds feed the slider, which is created before the quote exists; sync after.
+watch(() => quoteState.offer.value, (next) => {
+	offerTerms.value = next
+})
+
+/** Continue only on a quote that answers the quantity on screen. */
+const canContinue = computed(() => quoteState.isCurrent.value)
 
 // --- pointer → position -----------------------------------------------------
 
@@ -307,12 +364,29 @@ function onKeydown(event: KeyboardEvent) {
 // --- continue ---------------------------------------------------------------
 
 function handleContinue() {
-	emit('selected', { quantity: quantity.value })
+	const quote = quoteState.quote.value
+	if (!canContinue.value || !quote) {
+		return
+	}
+	emit('selected', { quantity: quote.pricing.quantity, quote })
 	emit('close')
 }
 </script>
 
 <style lang="scss" scoped>
+.credits-modal__price {
+	transition: opacity 0.15s ease;
+
+	&--stale {
+		opacity: 0.55;
+	}
+}
+
+.credits-modal__cta:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
 .credits-modal {
 	display: flex;
 	flex-direction: column;

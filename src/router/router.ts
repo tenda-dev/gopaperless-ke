@@ -63,6 +63,16 @@ const routes: RouteRecordRaw[] = [
 		component: () => import('../components/PublicWorkflow/PublicWorkflowNextShell.vue'),
 	},
 	{
+		// A referral link. Opening it records nothing; the page asks the visitor
+		// to confirm. The External suffix keeps /p/ routes out of the redirect.
+		path: '/p/ref/:token',
+		name: 'ReferralLandingExternal',
+		meta: {
+			hideLeftSidebar: true,
+		},
+		component: () => import('../views/Referral/ReferralLanding.vue'),
+	},
+	{
 		// The Terms of Use and the Data Protection Policy, in the landing's look.
 		path: '/p/:document(terms|privacy)',
 		name: 'LegalExternal',
@@ -264,6 +274,11 @@ const routes: RouteRecordRaw[] = [
 		component: () => import('../views/ProductManagement/ProductManagement.vue'),
 	},
 	{
+		path: '/f/admin/offers',
+		name: 'AdminOffers',
+		component: () => import('../views/OfferManagement/OfferManagement.vue'),
+	},
+	{
 		path: '/f/admin/entitlements',
 		name: 'AdminEntitlements',
 		component: () => import('../views/EntitlementManagement/EntitlementManagement.vue'),
@@ -277,6 +292,28 @@ const routes: RouteRecordRaw[] = [
 		path: '/f/dashboard',
 		name: 'Dashboard',
 		component: () => import('../views/Dashboard/Dashboard.vue'),
+	},
+	{
+		// Visibility gate only; the campaign API enforces access server-side.
+		path: '/f/admin/campaigns',
+		name: 'AdminCampaigns',
+		beforeEnter: () => {
+			if (!loadState('libresign', 'campaigns_enabled', false)) {
+				return { path: '/' }
+			}
+		},
+		component: () => import('../views/CampaignManagement/CampaignManagement.vue'),
+	},
+	{
+		// Visibility gate only; the referral API checks the flag server-side.
+		path: '/f/referral',
+		name: 'ReferralInvites',
+		beforeEnter: () => {
+			if (!loadState('libresign', 'referral_invites_enabled', false)) {
+				return { path: '/' }
+			}
+		},
+		component: () => import('../views/Referral/ReferralInvites.vue'),
 	},
 	{
 		// Visibility gate only; the operations API enforces access server-side.
@@ -369,6 +406,9 @@ const ROUTE_TITLES: Record<string, string> = {
 	CrlManagement: t('libresign', 'CRL management'),
 	AdminProducts: t('libresign', 'Product management'),
 	AdminEntitlements: t('libresign', 'Entitlement grants'),
+	AdminCampaigns: t('libresign', 'Campaigns'),
+	ReferralInvites: t('libresign', 'Invite people'),
+	ReferralLanding: t('libresign', 'Invitation'),
 	CreatePassword: t('libresign', 'Create password'),
 	ResetPassword: t('libresign', 'Reset password'),
 	CreateAccount: t('libresign', 'Create account'),

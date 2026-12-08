@@ -60,4 +60,35 @@ final class AmountResolver {
 			$decimals
 		);
 	}
+
+	/**
+	 * Format for display with the ISO code prefix (fixed presentation locale).
+	 *
+	 * 8000 (KES) → "KES 80.00"
+	 * 1200000 (UGX) → "UGX 1,200,000"
+	 *
+	 * Integer arithmetic only, so large amounts never pass through a float.
+	 * Presentation only: never parse the result back into an amount.
+	 * format() is deliberately left prefix-free; its callers already render the
+	 * currency separately.
+	 */
+	public function formatWithCurrency(int $amountMinor, string $currency): string {
+		$decimals = CurrencyConfig::decimals($currency);
+		$sign = $amountMinor < 0 ? '-' : '';
+		$magnitude = abs($amountMinor);
+
+		if ($decimals === 0) {
+			return sprintf('%s %s%s', $currency, $sign, number_format($magnitude, 0));
+		}
+
+		$scale = 10 ** $decimals;
+
+		return sprintf(
+			'%s %s%s.%s',
+			$currency,
+			$sign,
+			number_format(intdiv($magnitude, $scale), 0),
+			str_pad((string)($magnitude % $scale), $decimals, '0', STR_PAD_LEFT),
+		);
+	}
 }

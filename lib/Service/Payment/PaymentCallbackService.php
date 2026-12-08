@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Service\Payment;
 
+use OCA\Libresign\Db\Payment;
 use OCA\Libresign\Enum\PaymentStatus;
 use OCA\Libresign\Service\Payment\DTO\PaymentMetadataDTO;
 use OCA\Libresign\Service\Payment\DTO\ProviderPayloadDTO;
@@ -25,6 +26,8 @@ class PaymentCallbackService {
 		private PaymentRepository $paymentRepository,
 		private PaymentFinalizerService $finalizer,
 		private PaymentDateTimeHelper $dateTimeHelper,
+		private DpoPaymentService $dpoPaymentService,
+		private PaymentReconciliationService $reconciliation,
 		private LoggerInterface $logger,
 	) {
 	}
@@ -90,8 +93,22 @@ class PaymentCallbackService {
 					'mpesaReceipt' => $metadata['MpesaReceiptNumber'] ?? null,
 				]);
 
-				$payment->setVerificationStatus('SUCCESS');
 				$payment->setVerificationLastCheckedAt($this->dateTimeHelper->now());
+
+				// M-Pesa settles only in whole KES and the callback carries no
+				// currency, so reconcile the reported Amount against the amount
+				// this payment was initiated with before fulfilling anything.
+				$expectedCurrency = $payment->getDisplayCurrency() ?? $payment->getCurrency();
+				if (!$this->reconciliation->isConsistent($payment, $metadata['Amount'] ?? null, $expectedCurrency)) {
+					$this->logger->warning('[Daraja Callback] Amount mismatch; payment quarantined', [
+						'reference' => $reference,
+					]);
+					$this->reconciliation->markMismatch($payment, $metadata['Amount'] ?? null, $expectedCurrency);
+					$this->paymentRepository->update($payment);
+					return;
+				}
+
+				$payment->setVerificationStatus('SUCCESS');
 
 				$this->finalizer->finalisePayment($payment);
 				return;
@@ -205,19 +222,40 @@ class PaymentCallbackService {
 			}
 
 			if ($result === '000') {
-				$this->logger->info('[DPO Callback] Payment SUCCESS', [
-					'reference' => $reference,
-					'amount' => $payload['TransactionAmount'] ?? null,
-					'currency' => $payload['TransactionCurrency'] ?? null,
-				]);
-
 				$meta = $payment->getProviderMetadataObject();
 				$meta = $meta->with(
 					providerPayload: $this->getProviderPayload($meta)->withCallback($payload)
 				);
 				$payment->setProviderMetadataObject($meta);
-				$payment->setVerificationStatus('SUCCESS');
 				$payment->setVerificationLastCheckedAt($this->dateTimeHelper->now());
+
+				// The callback only triggers verification. DPO's verifyToken is the
+				// authority for whether the transaction settled and for how much;
+				// the callback's own amount fields are never trusted here.
+				$verified = $this->dpoPaymentService->verifyToken($reference, false);
+
+				if ($verified->status !== 'SUCCESS') {
+					$this->logger->info('[DPO Callback] Not finalising; verification not successful', [
+						'reference' => $reference,
+						'verifiedStatus' => $verified->status,
+					]);
+					if ($payment->getVerificationStatus() !== Payment::VERIFICATION_STATUS_AMOUNT_MISMATCH) {
+						$payment->setVerificationStatus($verified->status);
+					}
+					$this->paymentRepository->update($payment);
+					return $payment->getPaymentStatus();
+				}
+
+				if (!$this->reconciliation->isConsistent($payment, $verified->transactionAmount, $verified->transactionCurrency)) {
+					$this->logger->warning('[DPO Callback] Verified amount mismatch; payment quarantined', [
+						'reference' => $reference,
+					]);
+					$this->reconciliation->markMismatch($payment, $verified->transactionAmount, $verified->transactionCurrency);
+					$this->paymentRepository->update($payment);
+					return $payment->getPaymentStatus();
+				}
+
+				$payment->setVerificationStatus('SUCCESS');
 
 				$this->finalizer->finalisePayment($payment);
 				return $payment->getPaymentStatus();

@@ -38,6 +38,8 @@
 		<OneTimeSigning />
 		<SponsorshipSettings />
 		<ProductPricing />
+		<CommercialSettings />
+		<ReferralAbuseControls />
 		<PublicLanding />
 		<PublicWorkflow />
 		<AccountRecovery />
@@ -83,6 +85,8 @@ import AdminOperationsPeriodReports from './AdminOperationsPeriodReports.vue'
 import OneTimeSigning from './OneTimeSigning.vue'
 import SponsorshipSettings from './SponsorshipSettings.vue'
 import ProductPricing from './ProductPricing.vue'
+import CommercialSettings from './CommercialSettings.vue'
+import ReferralAbuseControls from './ReferralAbuseControls.vue'
 import PublicLanding from './PublicLanding.vue'
 import PublicWorkflow from './PublicWorkflow.vue'
 import SsoSettings from './SsoSettings.vue'

@@ -91,10 +91,27 @@
 					</NcAppNavigationItem>
 				</div>
 
-				<div class="sidebar-section" v-if="isAdmin">
-					<p class="section-title">Admin Actions</p>
-					<!-- ADMIN LINKS -->
+				<!-- Referral invitations are for any signed-in user while Campaigns are on;
+					they are not management, so they keep their own entry. -->
+				<div class="sidebar-section" v-if="referralInvitesEnabled">
 					<NcAppNavigationItem
+						:to="{name: 'ReferralInvites'}"
+						:name="t('libresign', 'Invite people')"
+						@click="unselectFile">
+						<template #icon>
+							<div class="icon-wrapper">
+								<NcIconSvgWrapper :path="mdiAccountPlusOutline" :size="20" />
+							</div>
+						</template>
+					</NcAppNavigationItem>
+				</div>
+
+				<!-- Management: Products, Offers and Campaigns. Visibility only: the
+					routes and every endpoint behind them enforce their own access. -->
+				<div class="sidebar-section" v-if="showManagement">
+					<p class="section-title">Management</p>
+					<NcAppNavigationItem
+						v-if="isAdmin"
 						:to="{name: 'AdminProducts'}"
 						:name="t('libresign', 'Product Management')"
 						@click="unselectFile">
@@ -105,6 +122,36 @@
 						</template>
 					</NcAppNavigationItem>
 
+					<NcAppNavigationItem
+						v-if="isAdmin"
+						:to="{name: 'AdminOffers'}"
+						:name="t('libresign', 'Offers')"
+						@click="unselectFile">
+						<template #icon>
+							<div class="icon-wrapper">
+								<NcIconSvgWrapper :path="mdiTagOutline" :size="20" />
+							</div>
+						</template>
+					</NcAppNavigationItem>
+
+					<!-- `campaigns_enabled` here is effective access (switch AND
+						administrator or campaign_managers), not the raw switch. -->
+					<NcAppNavigationItem
+						v-if="campaignsEnabled"
+						:to="{name: 'AdminCampaigns'}"
+						:name="t('libresign', 'Campaigns')"
+						@click="unselectFile">
+						<template #icon>
+							<div class="icon-wrapper">
+								<NcIconSvgWrapper :path="mdiBullhornOutline" :size="20" />
+							</div>
+						</template>
+					</NcAppNavigationItem>
+				</div>
+
+				<div class="sidebar-section" v-if="isAdmin">
+					<p class="section-title">Admin Actions</p>
+					<!-- ADMIN LINKS -->
 					<NcAppNavigationItem
 						v-if="adminEntitlementGrantsEnabled"
 						:to="{name: 'AdminEntitlements'}"
@@ -149,8 +196,11 @@ import {
 	mdiFileSign,
 	mdiFolderOutline,
 	mdiShieldLockOutline,
+	mdiTagOutline,
 	mdiAnimationOutline,
 	mdiChartBoxOutline,
+	mdiBullhornOutline,
+	mdiAccountPlusOutline,
 	mdiCreditCardPlusOutline,
 	mdiPlus,
 	mdiCloudUpload,
@@ -189,11 +239,17 @@ const config = loadState('libresign', 'config', {
 const adminEntitlementGrantsEnabled = loadState('libresign', 'admin_entitlement_grants_enabled', false)
 // Visibility only; the server authorizes every operations request.
 const operationsDashboardEnabled = loadState('libresign', 'operations_dashboard_enabled', false)
+// Visibility only; every campaign and referral request is authorized server-side.
+const campaignsEnabled = loadState('libresign', 'campaigns_enabled', false)
+const referralInvitesEnabled = loadState('libresign', 'referral_invites_enabled', false)
 
 const isAdmin = computed(() => {
 	const user = getCurrentUser()
 	return user?.isAdmin ?? false
 })
+
+// The Management group appears when it has at least one entry for this user.
+const showManagement = computed(() => isAdmin.value || campaignsEnabled)
 
 function unselectFile() {
 	filesStore.selectFile()

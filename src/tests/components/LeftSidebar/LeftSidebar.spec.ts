@@ -124,4 +124,91 @@ describe('LeftSidebar', () => {
 			expect(wrapper.find('[data-route="Operations"]').exists()).toBe(true)
 		})
 	})
+	describe('management group', () => {
+		interface Access {
+			isAdmin: boolean
+			campaignsEffective?: boolean
+			referralInvites?: boolean
+		}
+		const mountAs = ({ isAdmin, campaignsEffective = false, referralInvites = false }: Access) => {
+			loadStateMock.mockImplementation((_app: string, key: string, fallback: unknown) => {
+				if (key === 'campaigns_enabled') return campaignsEffective
+				if (key === 'referral_invites_enabled') return referralInvites
+				if (key === 'can_request_sign') return true
+				if (key === 'config') return { identificationDocumentsFlow: false, isApprover: false }
+				return fallback
+			})
+			getCurrentUserMock.mockReturnValue({ isAdmin })
+			return mount(LeftSidebar, {
+				global: {
+					stubs: {
+						NcAppNavigation: { name: 'NcAppNavigation', template: '<nav><slot name="list" /><slot name="footer" /></nav>' },
+						NcAppNavigationItem: {
+							name: 'NcAppNavigationItem',
+							props: ['to', 'name'],
+							template: '<div class="nav-item" :data-route="to && to.name"><slot name="icon" /></div>',
+						},
+						NcAppNavigationSettings: true,
+						NcIconSvgWrapper: { name: 'NcIconSvgWrapper', props: ['path', 'size'], template: '<i class="menu-icon" />' },
+						NcButton: true,
+						CreditsSummaryCard: true,
+						LogoWoodmark: true,
+						Settings: true,
+					},
+				},
+			})
+		}
+		const has = (wrapper: ReturnType<typeof mountAs>, route: string) => wrapper.find(`[data-route="${route}"]`).exists()
+		const titles = (wrapper: ReturnType<typeof mountAs>) => wrapper.findAll('.section-title').map((t) => t.text())
+
+		it('administrator, Campaigns off: Products and Offers, no Campaigns', () => {
+			const wrapper = mountAs({ isAdmin: true })
+			expect(has(wrapper, 'AdminProducts')).toBe(true)
+			expect(has(wrapper, 'AdminOffers')).toBe(true)
+			expect(has(wrapper, 'AdminCampaigns')).toBe(false)
+			expect(titles(wrapper)).toContain('Management')
+		})
+
+		it('administrator, Campaigns on: all three under Management', () => {
+			const wrapper = mountAs({ isAdmin: true, campaignsEffective: true })
+			expect(has(wrapper, 'AdminProducts')).toBe(true)
+			expect(has(wrapper, 'AdminOffers')).toBe(true)
+			expect(has(wrapper, 'AdminCampaigns')).toBe(true)
+		})
+
+		it('campaign manager (not an administrator), Campaigns on: Campaigns only', () => {
+			const wrapper = mountAs({ isAdmin: false, campaignsEffective: true })
+			expect(has(wrapper, 'AdminCampaigns')).toBe(true)
+			expect(has(wrapper, 'AdminProducts')).toBe(false)
+			expect(has(wrapper, 'AdminOffers')).toBe(false)
+			expect(titles(wrapper)).toContain('Management')
+		})
+
+		it('no access, Campaigns on or off: no Management group at all', () => {
+			// Effective access is false for a user who is neither administrator nor
+			// campaign manager, whatever the switch says.
+			const wrapper = mountAs({ isAdmin: false, campaignsEffective: false })
+			expect(has(wrapper, 'AdminCampaigns')).toBe(false)
+			expect(has(wrapper, 'AdminProducts')).toBe(false)
+			expect(has(wrapper, 'AdminOffers')).toBe(false)
+			expect(titles(wrapper)).not.toContain('Management')
+		})
+
+		it('keeps Invite people reachable for any user while Campaigns are on', () => {
+			const wrapper = mountAs({ isAdmin: false, referralInvites: true })
+			expect(has(wrapper, 'ReferralInvites')).toBe(true)
+			expect(has(wrapper, 'AdminCampaigns')).toBe(false)
+			expect(titles(wrapper)).not.toContain('Management')
+		})
+
+		it('hides Invite people when Campaigns are off', () => {
+			expect(has(mountAs({ isAdmin: true }), 'ReferralInvites')).toBe(false)
+		})
+
+		it('leaves the other administrator entries under Admin Actions', () => {
+			const wrapper = mountAs({ isAdmin: true })
+			expect(has(wrapper, 'CrlManagement')).toBe(true)
+			expect(titles(wrapper)).toContain('Admin Actions')
+		})
+	})
 })

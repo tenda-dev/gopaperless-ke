@@ -14,6 +14,7 @@ use OCA\Libresign\Db\PaymentMapper;
 use OCA\Libresign\Enum\PaymentStatus;
 use OCA\Libresign\Service\Payment\DTO\FxEngineResultDTO;
 use OCA\Libresign\Service\Payment\DTO\MnoRoutingResultDTO;
+use OCA\Libresign\Service\Payment\DTO\PricingDTO;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentDTO;
 
 /**
@@ -45,6 +46,7 @@ class PaymentFactory {
 		string $currency,
 		?string $e164,
 		string $paymentAttemptId,
+		?PricingDTO $pricing = null,
 	): Payment {
 		$payment = new Payment();
 		$payment->setPaymentAttemptId($paymentAttemptId);
@@ -61,6 +63,15 @@ class PaymentFactory {
 		$payment->setProductUses($uses);
 		$payment->setQuantity($dto->quantity);
 		$payment->setUnitAmount($unitAmount);
+
+		// Commercial snapshot. Without pricing this is a legacy purchase: no
+		// discount, base equals the amount. amount stays the caller's value;
+		// validate() rejects a snapshot that does not add up to it.
+		$payment->setBaseAmount($pricing?->baseAmount ?? $amountMinor);
+		$payment->setDiscountAmount($pricing?->discountAmount ?? 0);
+		$payment->setOfferVersionId($pricing?->offerVersionId);
+		$payment->setOfferCode($pricing?->offerCode);
+		$payment->setOfferVersion($pricing?->offerVersion);
 		$payment->setPaymentStatus(PaymentStatus::PENDING);
 		$payment->setProvider($route->preferredProvider->value);
 		$payment->setCreatedAt($this->dateTimeHelper->now());

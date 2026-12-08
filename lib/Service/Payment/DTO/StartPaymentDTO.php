@@ -39,6 +39,18 @@ class StartPaymentDTO {
 		// Draft file UUID for a sponsorship-workflow card credit purchase, so the
 		// requester can be navigated back to that draft after the DPO redirect.
 		public ?string $sponsorshipWorkflowFileUuid = null,
+		// Offer purchase: any Offer identity makes this an Offer flow, which
+		// requires the quote token the client was given by the quote endpoint.
+		public ?int $offerId = null,
+		public ?string $offerCode = null,
+		public ?int $offerVersionId = null,
+		public ?string $quoteToken = null,
 	) {
+	}
+
+	public function hasOfferIdentity(): bool {
+		return $this->offerId !== null
+			|| ($this->offerCode !== null && trim($this->offerCode) !== '')
+			|| $this->offerVersionId !== null;
 	}
 }

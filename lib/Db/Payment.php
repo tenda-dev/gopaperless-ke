@@ -127,8 +127,28 @@ use OCP\AppFramework\Db\Entity;
  *
  * @method void setUnitAmount(int $unitAmount)
  * @method int getUnitAmount()
+ *
+ * Commercial snapshot (see validate() for the invariant). Offer fields are
+ * null for legacy Product purchases and for rows that predate the snapshot.
+ * @method void setOfferVersionId(?int $offerVersionId)
+ * @method ?int getOfferVersionId()
+ *
+ * @method void setOfferCode(?string $offerCode)
+ * @method ?string getOfferCode()
+ *
+ * @method void setOfferVersion(?int $offerVersion)
+ * @method ?int getOfferVersion()
+ *
+ * @method void setBaseAmount(?int $baseAmount)
+ * @method ?int getBaseAmount()
+ *
+ * @method void setDiscountAmount(int $discountAmount)
+ * @method int getDiscountAmount()
  */
 class Payment extends Entity {
+	/** verificationStatus marker: provider amount did not reconcile against the initiated amount; never finalise/fulfil while set. */
+	public const VERIFICATION_STATUS_AMOUNT_MISMATCH = 'AMOUNT_MISMATCH';
+
 
 	/**
 	 * 🚨 CRITICAL:
@@ -165,6 +185,14 @@ class Payment extends Entity {
 	protected string $currency = '';
 	protected string $productCode = '';
 	protected int $productUses = 0;
+
+	// Commercial snapshot, integer minor units of $currency. amount stays the
+	// final payable: amount = baseAmount - discountAmount when baseAmount is set.
+	protected ?int $offerVersionId = null;
+	protected ?string $offerCode = null;
+	protected ?int $offerVersion = null;
+	protected ?int $baseAmount = null;
+	protected int $discountAmount = 0;
 
 	protected ?string $displayCurrency = null;
 	protected ?int $displayAmount = null;
@@ -213,6 +241,10 @@ class Payment extends Entity {
 		$this->addType('displayAmount', 'integer');
 		$this->addType('verificationRetryCount', 'integer');
 		$this->addType('productUses', 'integer');
+		$this->addType('offerVersionId', 'integer');
+		$this->addType('offerVersion', 'integer');
+		$this->addType('baseAmount', 'integer');
+		$this->addType('discountAmount', 'integer');
 		$this->addType('quantity', 'integer');
 
 		// datetime fields
@@ -235,6 +267,7 @@ class Payment extends Entity {
 		$this->addType('currency', 'string');
 		$this->addType('status', 'string');
 		$this->addType('productCode', 'string');
+		$this->addType('offerCode', 'string');
 		$this->addType('displayCurrency', 'string');
 		$this->addType('fxRate', 'string');
 		$this->addType('fxRateSource', 'string');
@@ -271,6 +304,15 @@ class Payment extends Entity {
 
 		if ($this->quantity <= 0) {
 			throw new \InvalidArgumentException('quantity is required');
+		}
+
+		if ($this->discountAmount < 0) {
+			throw new \InvalidArgumentException('discountAmount cannot be negative');
+		}
+
+		// Historical rows have no base_amount and are not re-checked.
+		if ($this->baseAmount !== null && $this->baseAmount - $this->discountAmount !== $this->amount) {
+			throw new \InvalidArgumentException('amount must equal baseAmount - discountAmount');
 		}
 	}
 

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import type { QuoteResponse } from '@/payment/quote'
 
 export enum PaymentFlowType {
 	ONE_TIME = 'ONE_TIME',
@@ -15,6 +16,17 @@ export const usePaymentContextStore = defineStore(
 			PaymentFlowType.ONE_TIME,
 		)
 
+		/**
+		 * Latest backend quote for the purchase in progress. Presentation state
+		 * only: the backend re-resolves the price at /payment/start and the token
+		 * is a comparison baseline, never the source of the charged amount.
+		 */
+		const quote = ref<QuoteResponse | null>(null)
+
+		function setQuote(next: QuoteResponse | null): void {
+			quote.value = next
+		}
+
 		function setFlowType(
 			type: PaymentFlowType,
 		): void {
@@ -24,10 +36,13 @@ export const usePaymentContextStore = defineStore(
 		function reset(): void {
 			flowType.value =
 				PaymentFlowType.ONE_TIME
+			quote.value = null
 		}
 
 		return {
 			flowType,
+			quote,
+			setQuote,
 			setFlowType,
 			reset,
 		}

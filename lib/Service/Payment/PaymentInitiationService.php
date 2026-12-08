@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\Libresign\Service\Payment;
 
+use OCA\Libresign\Db\Payment;
 use OCA\Libresign\Enum\PaymentCapability;
 use OCA\Libresign\Enum\PaymentMethod;
 use OCA\Libresign\Enum\PaymentProvider;
@@ -27,6 +28,8 @@ use OCA\Libresign\Service\Payment\DTO\SelectionDTO;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentDTO;
 use OCA\Libresign\Service\Payment\DTO\StartPaymentResultDTO;
 use OCA\Libresign\Service\Payment\DTO\SuggestedMnoDTO;
+use OCA\Libresign\Service\Pricing\PricingParityService;
+use OCA\Libresign\Service\Pricing\QuoteEnforcementService;
 use OCA\Libresign\Service\Product\ProductService;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
@@ -50,6 +53,8 @@ class PaymentInitiationService {
 		private FxEngineService $fxEngineService,
 		private ProviderAmountNormaliser $providerAmountNormaliser,
 		private ProductService $productService,
+		private PricingParityService $pricingParity,
+		private QuoteEnforcementService $quoteEnforcement,
 		private PaymentDateTimeHelper $dateTimeHelper,
 		private LoggerInterface $logger,
 	) {
@@ -102,6 +107,23 @@ class PaymentInitiationService {
 	}
 
 	/**
+	 * A pending payment may be reused only if it was created for the same
+	 * commercial terms. Legacy against legacy is unchanged (both versions
+	 * null); an Offer purchase must also match the quantity.
+	 */
+	private static function pendingMatchesCommercialIntent(
+		Payment $pending,
+		?int $requestedOfferVersionId,
+		int $quantity,
+	): bool {
+		if ($pending->getOfferVersionId() !== $requestedOfferVersionId) {
+			return false;
+		}
+
+		return $requestedOfferVersionId === null || $pending->getQuantity() === $quantity;
+	}
+
+	/**
 	 * Start a new payment attempt.
 	 *
 	 * @throws \Throwable
@@ -133,6 +155,16 @@ class PaymentInitiationService {
 
 		if (!$userId) {
 			throw new RuntimeException('userId is required');
+		}
+
+		// An Offer identity selects the Offer flow: the quote token is
+		// mandatory and the terms are re-resolved from the Offer, never from
+		// the client. productCode is then taken from the Offer.
+		$offerPurchase = null;
+		if ($dto->hasOfferIdentity()) {
+			$offerPurchase = $this->quoteEnforcement->authorise($dto);
+			$productCode = $offerPurchase->pricing->productCode;
+			$dto->productCode = $productCode;
 		}
 
 		if (!$productCode) {
@@ -262,6 +294,11 @@ class PaymentInitiationService {
 					]);
 
 					$this->lifecycleService->expirePayment($pending);
+				} elseif (!self::pendingMatchesCommercialIntent($pending, $offerPurchase?->pricing->offerVersionId, $quantity)) {
+					// A pending payment is looked up by product, so it may hold
+					// different commercial terms (another Offer version, or the
+					// legacy list price). Reusing it would charge the wrong terms.
+					$this->lifecycleService->expirePayment($pending);
 				} elseif ($meta->method !== $methodEnum->value) {
 					$this->lifecycleService->expirePayment($pending);
 				} elseif (
@@ -377,18 +414,46 @@ class PaymentInitiationService {
 			return $this->responseFactory->buildExistingPaymentResponse($existing);
 		}
 
-		$product = $this->productService->getDefaultByCode($productCode);
+		if ($offerPurchase !== null) {
+			// Offer purchase: the freshly re-resolved Offer terms are the only
+			// charging authority; there is no legacy calculation to compare.
+			$pricing = $offerPurchase->pricing;
+			$amountMinor = $pricing->finalAmount;
+			$unitAmount = $pricing->unitAmount;
+			$uses = $pricing->resolvedBenefitUses;
+			$currency = $pricing->currency;
+		} else {
+			$product = $this->productService->getDefaultByCode($productCode);
 
-		$totalUses = $product->getUses() * $quantity;
-		$unitAmount = $product->getAmount();
-		$totalAmount = $unitAmount * $quantity;
+			$totalUses = $product->getUses() * $quantity;
+			$unitAmount = $product->getAmount();
+			$totalAmount = $unitAmount * $quantity;
 
-		$amountMinor = $totalAmount;
-		$currency = $product->getCurrency();
-		$uses = $totalUses;
+			$amountMinor = $totalAmount;
+			$currency = $product->getCurrency();
+			$uses = $totalUses;
 
-		if ($uses <= 0) {
-			throw new RuntimeException('Invalid product configuration');
+			if ($uses <= 0) {
+				throw new RuntimeException('Invalid product configuration');
+			}
+
+			// The legacy numbers above remain the charging authority unless the
+			// engine has been explicitly made authoritative. The parity check
+			// records any divergence and supplies the commercial snapshot.
+			$pricing = $this->pricingParity->resolveLegacyPurchase(
+				$product,
+				$quantity,
+				$amountMinor,
+				$unitAmount,
+				$uses,
+				$currency,
+			);
+			if ($pricing !== null && $this->pricingParity->isEngineAuthoritative()) {
+				$amountMinor = $pricing->finalAmount;
+				$unitAmount = $pricing->unitAmount;
+				$uses = $pricing->resolvedBenefitUses;
+				$currency = $pricing->currency;
+			}
 		}
 
 		$targetCurrency = match (true) {
@@ -406,6 +471,12 @@ class PaymentInitiationService {
 			$fxEngineResult = $this->fxEngineService->identityResult($amountMinor);
 		}
 
+		// With FX locked, the amount the customer pays must still be the one
+		// they were shown (the rate may have moved since the quote).
+		if ($offerPurchase !== null) {
+			$this->quoteEnforcement->assertRouteUnchanged($offerPurchase, $fxEngineResult);
+		}
+
 		$payment = $this->paymentFactory->createPayment(
 			dto: $dto,
 			route: $route,
@@ -416,6 +487,7 @@ class PaymentInitiationService {
 			currency: $currency,
 			e164: $e164,
 			paymentAttemptId: $paymentAttemptId,
+			pricing: $pricing,
 		);
 
 		$normalisedAmount = $this->providerAmountNormaliser->normalise(

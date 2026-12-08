@@ -305,6 +305,18 @@ class PaymentMapper extends QBMapper {
 					)
 				)
 			)
+			->andWhere(
+				$qb->expr()->orX(
+					$qb->expr()->isNull('p.verification_status'),
+					$qb->expr()->neq(
+						'p.verification_status',
+						$qb->createNamedParameter(
+							Payment::VERIFICATION_STATUS_AMOUNT_MISMATCH,
+							Types::STRING
+						)
+					)
+				)
+			)
 			->orderBy('p.created_at', 'DESC')
 			->setMaxResults(1);
 
@@ -695,6 +707,18 @@ class PaymentMapper extends QBMapper {
 						'p.status',
 						$qb->createNamedParameter(
 							PaymentStatus::PENDING->value,
+							Types::STRING
+						)
+					)
+				)
+			)
+			->andWhere(
+				$qb->expr()->orX(
+					$qb->expr()->isNull('p.verification_status'),
+					$qb->expr()->neq(
+						'p.verification_status',
+						$qb->createNamedParameter(
+							Payment::VERIFICATION_STATUS_AMOUNT_MISMATCH,
 							Types::STRING
 						)
 					)

@@ -15,6 +15,7 @@ import { useRouter } from 'vue-router'
 import { useNetworkState } from '@/composables/useNetworkState'
 import { persistPaymentSession, clearPersistedPaymentSession } from '@/utils/paymentPersistence'
 import { showRequestError } from '@/utils/network/requestMessaging'
+import { toQuoteError } from './quote'
 
 export const useMockPayments = localStorage.getItem('mock-payments') === 'true'
 
@@ -278,6 +279,27 @@ export function usePayment() {
 	}
 
 	/**
+	 * Bumped whenever the backend rejects the displayed price (QUOTE_CHANGED /
+	 * QUOTE_EXPIRED). The purchase UI watches it, fetches a fresh quote and
+	 * lets the customer confirm again; nothing was charged.
+	 */
+	const quoteInvalidations = ref(0)
+
+	function handleQuoteInvalidated(err: unknown): boolean {
+		const quoteError = toQuoteError(err)
+		if (!quoteError?.requiresRequote) {
+			return false
+		}
+		state.value = 'idle'
+		error.value = null
+		quoteInvalidations.value++
+		showInfo(quoteError.code === 'QUOTE_CHANGED'
+			? 'The price changed. Please review the updated amount and confirm again.'
+			: 'Your quote expired. Please review the updated amount and confirm again.')
+		return true
+	}
+
+	/**
 	 * Initialise payment session only.
 	 *
 	 * Creates backend payment reference and routing context
@@ -309,6 +331,10 @@ export function usePayment() {
 			if (isNetworkError(err)) {
 				markOffline()
 				throw err // timeout
+			}
+
+			if (handleQuoteInvalidated(err)) {
+				throw err
 			}
 
 			showRequestError(err, `Failed to initialise payment request`)
@@ -426,6 +452,10 @@ export function usePayment() {
 			if (isNetworkError(err)) {
 				markOffline()
 				return // timeout
+			}
+
+			if (handleQuoteInvalidated(err)) {
+				throw err
 			}
 
 			const defaultErrMsg = `Payment failed`
@@ -871,6 +901,7 @@ export function usePayment() {
 	return {
 		state,
 		error,
+		quoteInvalidations,
 		initiateOnly,             // Phase 1: detect + create token
 		chargeExistingReference,  // Phase 2: charge using existing reference (on CTA click)
 		fetchMobileOptions,       // On-demand: for "Change?" on high-confidence result

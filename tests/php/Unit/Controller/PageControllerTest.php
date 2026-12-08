@@ -156,6 +156,9 @@ final class PageControllerTest extends TestCase {
 			]),
 			appManager: $this->appManager,
 			operationsAccessService: $this->createMock(OperationsAccessService::class),
+			campaignAccessService: $this->createMock(\OCA\Libresign\Service\Campaign\CampaignAccessService::class),
+			pricingParityService: $this->createMock(\OCA\Libresign\Service\Pricing\PricingParityService::class),
+			creditPurchaseOffer: $this->createMock(\OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings::class),
 		);
 	}
 
@@ -356,6 +359,9 @@ final class PageControllerTest extends TestCase {
 			]),
 			appManager: $appManager,
 			operationsAccessService: $this->createMock(OperationsAccessService::class),
+			campaignAccessService: $this->createMock(\OCA\Libresign\Service\Campaign\CampaignAccessService::class),
+			pricingParityService: $this->createMock(\OCA\Libresign\Service\Pricing\PricingParityService::class),
+			creditPurchaseOffer: $this->createMock(\OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings::class),
 		);
 	}
 

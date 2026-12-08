@@ -12,6 +12,7 @@ use OCA\Libresign\AppInfo\Application;
 use OCA\Libresign\Enum\PaymentProvider;
 use OCA\Libresign\Exception\LibresignException;
 use OCA\Libresign\Handler\CertificateEngine\CertificateEngineFactory;
+use OCA\Libresign\Service\Campaign\CampaignAccessService;
 use OCA\Libresign\Service\CertificatePolicyService;
 use OCA\Libresign\Service\DocMdp\ConfigService as DocMdpConfigService;
 use OCA\Libresign\Service\FooterService;
@@ -20,6 +21,8 @@ use OCA\Libresign\Service\Operations\Analytics\OperationsAccessService;
 use OCA\Libresign\Service\Operations\Analytics\Report\PeriodReportService;
 use OCA\Libresign\Service\Payment\MnoRoutingRegistry;
 use OCA\Libresign\Service\Payment\PhoneOverrideAdminService;
+use OCA\Libresign\Service\Pricing\CreditPurchaseOfferSettings;
+use OCA\Libresign\Service\Pricing\PricingParityService;
 use OCA\Libresign\Service\SecurySignService;
 use OCA\Libresign\Service\SignatureBackgroundService;
 use OCA\Libresign\Service\SignatureProfile\SignatureProfileService;
@@ -57,6 +60,9 @@ class Admin implements ISettings {
 		private UserOidcProviderService $userOidcProviderService,
 		private OperationsAccessService $operationsAccessService,
 		private PeriodReportService $periodReportService,
+		private CampaignAccessService $campaignAccessService,
+		private PricingParityService $pricingParityService,
+		private CreditPurchaseOfferSettings $creditPurchaseOffer,
 	) {
 	}
 	#[\Override]
@@ -139,6 +145,14 @@ class Admin implements ISettings {
 		$this->initialState->provideInitialState('operations_email_reports_admin_schedule', $this->periodReportService->getSchedule()->toArray());
 		$this->initialState->provideInitialState('operations_email_reports_admin_next', $this->periodReportService->nextRun());
 		$this->initialState->provideInitialState('one_time_signing_enabled', $this->appConfig->getValueBool(Application::APP_ID, 'one_time_signing_enabled', true));
+		//	COMMERCIAL
+		//	`campaigns_admin_enabled` is the raw administrator switch. It is not the
+		//	`campaigns_enabled` the main app receives, which is effective access
+		//	(switch AND manager). `pricing_engine_authoritative` is the raw pricing-authority switch.
+		$this->initialState->provideInitialState('campaigns_admin_enabled', $this->campaignAccessService->isEnabled());
+		$this->initialState->provideInitialState('pricing_engine_authoritative', $this->pricingParityService->isEngineAuthoritative());
+		//	Which canonical Offer customer credit purchases sell; independent of the authority switch.
+		$this->initialState->provideInitialState('credit_purchase_offer_code', $this->creditPurchaseOffer->getConfiguredCode());
 		$this->initialState->provideInitialState('sponsorship_enabled', $this->appConfig->getValueBool(Application::APP_ID, 'sponsorship_enabled', false));
 
 		//	PRODUCT PRICING DEFAULTS

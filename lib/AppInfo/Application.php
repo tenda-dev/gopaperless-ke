@@ -23,6 +23,8 @@ use OCA\Libresign\Listener\LoadAdditionalListener;
 use OCA\Libresign\Listener\LoginPageListener;
 use OCA\Libresign\Listener\MailNotifyListener;
 use OCA\Libresign\Listener\NotificationListener;
+use OCA\Libresign\Listener\Referral\ReferralAccountListener;
+use OCA\Libresign\Listener\Referral\ReferralSignedListener;
 use OCA\Libresign\Listener\RevokeClickToSignCertificateListener;
 use OCA\Libresign\Listener\SecurySignCspListener;
 use OCA\Libresign\Listener\SignedCallbackListener;
@@ -114,6 +116,9 @@ class Application extends App implements IBootstrap {
 		$context->registerMiddleWare(\OCA\Libresign\Middleware\SecurySignMiddleware::class);
 		$context->registerCapability(Capabilities::class);
 
+		// The one production implementation of the referral invitation mailer.
+		$context->registerServiceAlias(\OCA\Libresign\Service\Referral\Mail\InvitationMailer::class, \OCA\Libresign\Service\Referral\Mail\NextcloudInvitationMailer::class);
+
 		$context->registerNotifierService(Notifier::class);
 
 		$context->registerSearchProvider(FileSearchProvider::class);
@@ -168,6 +173,11 @@ class Application extends App implements IBootstrap {
 		$context->registerEventListener(UserFirstTimeLoggedInEvent::class, UserFirstTimeLoggedInListener::class);
 		$context->registerEventListener(UserLoggedInEvent::class, UserLoggedInListener::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+
+		// Referral attribution. Inert unless campaigns are enabled, and never fatal to the triggering flow.
+		$context->registerEventListener(UserCreatedEvent::class, ReferralAccountListener::class);
+		$context->registerEventListener(UserFirstTimeLoggedInEvent::class, ReferralAccountListener::class);
+		$context->registerEventListener(SignedEvent::class, ReferralSignedListener::class);
 
 		$context->registerDashboardWidget(PendingSignaturesWidget::class);
 	}
